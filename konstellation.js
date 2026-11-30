@@ -162,11 +162,69 @@ function kmFixStacks() {
   const tagged = new Set(km.stacks.filter((s) => !s.open).flatMap((s) => s.frames));
   km.persons.forEach((p) => { if (p.frame && !tagged.has(p.frame)) delete p.frame; });
   km.ink = km.ink.map((st) => (st.frame && !tagged.has(st.frame) ? (({ frame: _f, ...r }) => r)(st) : st));
+  km.frames.forEach((G) => { if (G.frame && (!tagged.has(G.frame) || G.frame === G.id)) delete G.frame; });
+  // Kästen in Kästen (z. B. Auftritte in einem Auszug): Liegt ein Kasten im vorderen Kasten eines
+  // zusammengelegten Stapels, gehört er fest dazu – beim Umblättern verschwindet er mit
+  const hid = kmVis().hidF, actives = km.stacks.filter((st) => !st.open).map((st) => kmFrame(st.active)).filter((F) => F && !hid.has(F.id));
+  const home = (G) => {
+    const sg = kmStackOf(G.id);
+    let best = null;
+    for (const F of actives) {
+      if (F === G || (sg && sg === kmStackOf(F.id)) || !kmInside(G, F) || kmInside(F, G)) continue;
+      if (!best || F.w * F.h < best.w * best.h) best = F;
+    }
+    return best;
+  };
+  for (const G of km.frames) {
+    if (G.frame && hid.has(G.frame)) continue;           // gehört zu einem gerade verdeckten Kasten
+    const H = home(G);
+    if (H) G.frame = H.id; else delete G.frame;
+  }
+  // Sichtbare Personen/Striche gehören zum innersten sichtbaren vorderen Kasten, in dem sie liegen
+  // (repariert auch ältere Konstellationen, in denen sie nur dem äußeren Kasten zugeordnet waren)
+  const hid2 = kmVis().hidF, act2 = km.stacks.filter((st) => !st.open).map((st) => kmFrame(st.active)).filter((F) => F && !hid2.has(F.id));
+  const at = (x, y) => {
+    let best = null;
+    for (const F of act2) if (x >= F.x && x <= F.x + F.w && y >= F.y && y <= F.y + F.h && (!best || F.w * F.h < best.w * best.h)) best = F;
+    return best ? best.id : undefined;
+  };
+  km.persons.forEach((p) => {
+    if (p.frame && hid2.has(p.frame)) return;
+    const t = at(p.x, p.y);
+    if (t) p.frame = t; else delete p.frame;
+  });
+  km.ink = km.ink.map((st) => {
+    if (st.frame && hid2.has(st.frame)) return st;
+    const b = kmInkBox(st), t = at(b.x + b.w / 2, b.y + b.h / 2);
+    if (t === st.frame) return st;
+    if (t) return { ...st, frame: t };
+    const { frame: _f, ...r } = st;
+    return r;
+  });
+}
+// Alles, was zu einem Kasten gehört – auch Kästen darin samt deren Inhalt
+function kmDeep(F, acc) {
+  acc = acc || { persons: new Set(), ink: new Set(), frames: new Set() };
+  const c = kmFrameContent(F);
+  c.persons.forEach((p) => acc.persons.add(p));
+  c.ink.forEach((st) => acc.ink.add(st));
+  for (const G of c.frames) if (G !== F && !acc.frames.has(G)) { acc.frames.add(G); kmDeep(G, acc); }
+  return acc;
+}
+function kmMoveDeep(acc, dx, dy, inkTag) {
+  acc.persons.forEach((p) => { p.x += dx; p.y += dy; });
+  acc.frames.forEach((G) => { G.x += dx; G.y += dy; });
+  km.ink = km.ink.map((st) => (acc.ink.has(st) ? kmMoveInk(st, dx, dy, inkTag ? inkTag(st) : undefined) : st));
 }
 // Was ist gerade unsichtbar? (Kästen eines zusammengelegten Stapels, die nicht vorne liegen)
 function kmVis() {
   const hidF = new Set();
   for (const s of km.stacks) if (!s.open) s.frames.forEach((id) => { if (id !== s.active) hidF.add(id); });
+  // was in einem verdeckten Kasten liegt (auch Kästen darin), ist ebenfalls verdeckt
+  for (let more = true; more;) {
+    more = false;
+    for (const G of km.frames) if (G.frame && hidF.has(G.frame) && !hidF.has(G.id)) { hidF.add(G.id); more = true; }
+  }
   return {
     hidF,
     hidP: new Set(km.persons.filter((p) => p.frame && hidF.has(p.frame)).map((p) => p.id)),
@@ -175,13 +233,14 @@ function kmVis() {
 }
 function kmCollapse(s) {
   const frames = s.frames.map(kmFrame);
-  const contents = frames.map((F) => kmFrameContent(F));
+  const contents = frames.map((F) => kmFrameContent(F)), deep = frames.map((F) => kmDeep(F));
   const x0 = frames[0].x, y0 = frames[0].y;
   frames.forEach((F, i) => {
     const dx = x0 - F.x, dy = y0 - F.y, c = contents[i];
     F.x = x0; F.y = y0;
-    c.persons.forEach((p) => { p.x += dx; p.y += dy; p.frame = F.id; });
-    km.ink = km.ink.map((st) => (c.ink.includes(st) ? kmMoveInk(st, dx, dy, { frame: F.id }) : st));
+    kmMoveDeep(deep[i], dx, dy, (st) => (c.ink.includes(st) ? { frame: F.id } : undefined));
+    c.persons.forEach((p) => { p.frame = F.id; });
+    c.frames.forEach((G) => { G.frame = F.id; });
   });
   if (!s.frames.includes(s.active)) s.active = s.frames[0];
   s.open = false;
@@ -190,10 +249,15 @@ function kmFan(s) {
   const frames = s.frames.map(kmFrame);
   let x = frames[0].x;
   const y0 = frames[0].y;
-  frames.forEach((F) => {
-    const dx = x - F.x, dy = y0 - F.y;
-    km.persons.forEach((p) => { if (p.frame === F.id) { p.x += dx; p.y += dy; delete p.frame; } });
-    km.ink = km.ink.map((st) => (st.frame === F.id ? (({ frame: _f, ...r }) => r)(kmMoveInk(st, dx, dy)) : st));
+  // erst alles einsammeln, dann verschieben – sonst gerät Inhalt in den falschen Kasten
+  const deep = frames.map((F) => kmDeep(F));
+  frames.forEach((F, i) => {
+    const dx = x - F.x, dy = y0 - F.y, up = F.frame;   // Inhalt gehört danach zum Kasten darüber (falls vorhanden)
+    kmMoveDeep(deep[i], dx, dy);
+    const retag = (o) => { if (up) o.frame = up; else delete o.frame; };
+    km.persons.forEach((p) => { if (p.frame === F.id) retag(p); });
+    km.frames.forEach((G) => { if (G.frame === F.id) retag(G); });
+    km.ink = km.ink.map((st) => (st.frame === F.id ? (up ? { ...st, frame: up } : (({ frame: _f, ...r }) => r)(st)) : st));
     F.x = x; F.y = y0;
     x += F.w + 60;
   });
@@ -202,12 +266,14 @@ function kmFan(s) {
 // Neue/verschobene Personen und Striche: liegen sie im vorderen Kasten eines zusammengelegten Stapels,
 // gehören sie zu ihm (sonst würden sie beim Umblättern auf allen Reitern stehen)
 function kmTagAt(x, y) {
+  const hid = kmVis().hidF;
+  let best = null;
   for (const s of km.stacks) {
     if (s.open) continue;
     const F = kmFrame(s.active);
-    if (F && x >= F.x && x <= F.x + F.w && y >= F.y && y <= F.y + F.h) return F.id;
+    if (F && !hid.has(F.id) && x >= F.x && x <= F.x + F.w && y >= F.y && y <= F.y + F.h && (!best || F.w * F.h < best.w * best.h)) best = F;
   }
-  return null;
+  return best ? best.id : null;
 }
 function kmRetag(p) {
   const t = kmTagAt(p.x, p.y);
@@ -353,7 +419,7 @@ function kmScene() {
   const ghosts = diff.ghosts.filter((x) => boxes.has(x.A.id) && boxes.has(x.B.id)).map((x) => ({ ...kmCurve(x.A, x.B, boxes.get(x.A.id), boxes.get(x.B.id), 0), text: '✕ ' + x.text }));
   const frames = km.frames.filter((F) => !vis.hidF.has(F.id));
   // Stapel: Reiter (zusammengelegt) bzw. Klammer über allen Kästen (ausgefächert)
-  const stacks = km.stacks.map((s) => {
+  const stacks = km.stacks.filter((s) => (s.open ? s.frames.some((id) => !vis.hidF.has(id)) : !vis.hidF.has(s.active))).map((s) => {
     const fs = s.frames.map(kmFrame);
     if (!s.open) { const F = kmFrame(s.active); return { s, x: F.x, y: F.y - 44, w: F.w, fs }; }
     const x0 = Math.min(...fs.map((F) => F.x)), x1 = Math.max(...fs.map((F) => F.x + F.w)), y0 = Math.min(...fs.map((F) => F.y));
@@ -918,7 +984,7 @@ function kmDelete() {
     if (s.t === 'l') km.links = km.links.filter((l) => l.id !== s.id);
     if (s.t === 'g') { km.groups = km.groups.filter((g) => g.id !== s.id); km.persons.forEach((p) => kmLeave(p, s.id)); }
     if (s.t === 'f') km.frames = km.frames.filter((f) => f.id !== s.id);
-    if (s.t === 'fall') { const F = kmFrame(s.id), c = kmFrameContent(F); dropP(new Set(c.persons.map((p) => p.id))); km.ink = km.ink.filter((x) => !c.ink.includes(x)); km.frames = km.frames.filter((f) => f !== F); }
+    if (s.t === 'fall') { const F = kmFrame(s.id), c = kmDeep(F); dropP(new Set([...c.persons].map((p) => p.id))); km.ink = km.ink.filter((x) => !c.ink.has(x)); km.frames = km.frames.filter((f) => f !== F && !c.frames.has(f)); }
   });
   kmSelect(null);
 }
@@ -1017,11 +1083,14 @@ function kmLayout(only) {
 // und Striche, die überwiegend darin liegen (ohne Inhalte anderer zusammengelegter Kästen)
 function kmFrameContent(F) {
   const s = kmStackOf(F.id);
-  if (s && !s.open) return { persons: km.persons.filter((p) => p.frame === F.id), ink: km.ink.filter((st) => st.frame === F.id) };
+  if (s && !s.open) return { persons: km.persons.filter((p) => p.frame === F.id), ink: km.ink.filter((st) => st.frame === F.id), frames: km.frames.filter((G) => G.frame === F.id) };
   const inside = (x, y) => x >= F.x && x <= F.x + F.w && y >= F.y && y <= F.y + F.h;
+  const lvl = (o) => !o.frame || o.frame === F.frame;
   return {
-    persons: km.persons.filter((p) => !p.frame && inside(p.x, p.y)),
-    ink: km.ink.filter((st) => { if (st.frame) return false; const b = kmInkBox(st); return inside(b.x + b.w / 2, b.y + b.h / 2); })
+    // was auf derselben Ebene liegt wie der Kasten (frei oder dem Kasten darüber zugeordnet)
+    frames: km.frames.filter((G) => G !== F && lvl(G) && kmInside(G, F) && !kmInside(F, G) && !(s && s === kmStackOf(G.id))),
+    persons: km.persons.filter((p) => lvl(p) && inside(p.x, p.y)),
+    ink: km.ink.filter((st) => { if (!lvl(st)) return false; const b = kmInkBox(st); return inside(b.x + b.w / 2, b.y + b.h / 2); })
   };
 }
 const kmNextName = (name) => (/\d+/.test(name) ? name.replace(/\d+/, (m) => String(Number(m) + 1)) : name + ' (2)');
@@ -1817,11 +1886,10 @@ function kmPanelClick(e) {
     return set(() => {
       if (!s.open) kmFan(s);
       // aus der Reihe darunter legen – mit Inhalt
-      const c = kmFrameContent(o), dy = o.h + 80;
+      const c = kmDeep(o), dy = o.h + 80;
       s.frames = s.frames.filter((id) => id !== o.id);
       o.y += dy;
-      c.persons.forEach((p) => { p.y += dy; });
-      km.ink = km.ink.map((st) => (c.ink.includes(st) ? kmMoveInk(st, 0, dy) : st));
+      kmMoveDeep(c, 0, dy);
     });
   }
   if (b.id === 'km-big') return set(() => { o.big = b.checked; });
