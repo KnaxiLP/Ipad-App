@@ -3524,7 +3524,14 @@ function selectItems(i, items, coord) {
   box.querySelector('[data-act="dup"]').addEventListener('click', duplicateSelected);
   box.querySelector('[data-act="sn"]').addEventListener('click', snFromSelection);
   const cb = box.querySelector('[data-act="crop"]');
-  if (cb) cb.addEventListener('click', () => typeof cropStart === 'function' && cropStart(i, items[0]));
+  // immer das aktuelle Bild der Auswahl nehmen – nach Verschieben/Skalieren ist es ein neues Objekt
+  if (cb) {
+    // auch beim Loslassen auslösen – direkt nach dem Verschieben geht der Klick sonst manchmal verloren
+    let fired = 0;
+    const go = () => { if (performance.now() - fired < 600) return; fired = performance.now(); if (sel && typeof cropStart === 'function') cropStart(sel.page, sel.items[0]); };
+    cb.addEventListener('pointerup', (e) => { e.stopPropagation(); go(); });
+    cb.addEventListener('click', go);
+  }
   box.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('click', () => recolorSelected(b.dataset.color)));
   box.querySelectorAll('[data-quad]').forEach((b) => b.addEventListener('click', () => coordOption('quad', Number(b.dataset.quad))));
   box.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => coordOption('unit', Number(b.dataset.unit))));

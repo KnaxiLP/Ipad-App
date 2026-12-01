@@ -159,12 +159,16 @@ async function cropApplyInner() {
     n.crop = c;
     cropSt.busy = true;
     cropSt.bar.classList.add('busy');
+    const okb = cropSt.bar.querySelector('[data-ca="ok"]');
+    if (okb) okb.textContent = 'Wird zugeschnitten …';
     try { Object.assign(n, await makeCropData(n)); } catch (e) { toast('Ausschnitt-Bild: ' + e.message + ' – wird ersatzweise angezeigt'); }
   }
   cropEnd();
   const pg = note && note.pages[page];
-  const k = pg ? pg.strokes.indexOf(s) : -1;
-  if (k < 0) return;
+  let k = pg ? pg.strokes.indexOf(s) : -1;
+  // wurde das Bild inzwischen verändert (neues Objekt), über die Bilddaten wiederfinden
+  if (k < 0 && pg) k = pg.strokes.findIndex((x) => x.tool === 'image' && x.data === s.data);
+  if (k < 0) return toast('Zuschneiden: Bild nicht mehr gefunden – bitte nochmal auswählen');
   const before = pg.strokes.slice();
   pg.strokes[k] = n;
   pushHistory([{ page, before, after: pg.strokes.slice() }]);
