@@ -284,6 +284,8 @@ $('#backup-save').addEventListener('click', async () => {
   }
   let notes = [];
   try { notes = await noteDb.all(); } catch {}
+  // Seitenbilder (PDF-Seiten) liegen getrennt – für die Sicherung wieder dazupacken
+  for (const n of notes) await noteDb.hydrate(n).catch(() => {});
   const json = JSON.stringify({ app: 'Orbit', backup: 1, date: new Date().toISOString(), local, notes },
     (k, v) => (v instanceof Uint8Array ? { __u8: bytesToB64(v) } : v));
   const d = new Date();

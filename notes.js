@@ -3,38 +3,106 @@
 // Eine Seite ist immer 1000 breit und 1414 hoch (A4), egal wie groß der Bildschirm ist.
 const PAGE_W = 1000;
 const PAGE_H = 1414;
-const MAX_PAGES = 30;
+// Seiten sind immer 1000 Einheiten breit; die Höhe ist A4 (1414) oder – z. B. bei Büchern aus einer
+// PDF – so hoch wie die PDF-Seite (page.h).
+const pgH = (p) => (p && p.h) || PAGE_H;
+const pageHi = (i) => pgH(note && note.pages[i]);
+// leere Seite im Format einer anderen (im Buch also nicht plötzlich A4)
+const blankPage = (ref) => (ref && ref.h ? { strokes: [], h: ref.h } : { strokes: [] });
+const MAX_PAGES = 300;          // reicht für Bücher
 const PEN_COLORS = ['#1c1c1e', '#2563eb', '#dc2626', '#16a34a', '#9333ea'];
 const MARKER_COLORS = ['#fde047', '#86efac', '#93c5fd', '#f9a8d4', '#fdba74'];
 const BASE_WIDTH = { pen: 1.25, marker: 16 }; // Stift: mittel ≈ 0,5 mm auf A4
 const ERASER_RADIUS = 8;
 
 // ---------- Speicher (IndexedDB) ----------
+// Seitenbilder (importierte PDF-Seiten, page.bg.data) liegen in einem eigenen Speicher „blobs“ und
+// werden nur EINMAL geschrieben; die Notiz selbst enthält nur einen Verweis (bg.ref). Sonst würde
+// ein Buch mit 300 PDF-Seiten bei jedem Speichern (≈ 1 s nach jedem Strich) komplett neu geschrieben.
+const blobSaved = new Set();    // Verweise, die sicher im Speicher liegen
+let blobSeq = 0;
+const newBlobId = () => 'b' + Date.now().toString(36) + (blobSeq++).toString(36) + Math.random().toString(36).slice(2, 7);
+function slimNote(n, pending) {
+  if (!n || !Array.isArray(n.pages)) return n;
+  let changed = false;
+  const pages = n.pages.map((p) => {
+    if (!p || !p.bg || !p.bg.data) return p;
+    if (!p.bg.ref) p.bg.ref = newBlobId();
+    if (!blobSaved.has(p.bg.ref)) pending.push({ id: p.bg.ref, data: p.bg.data });
+    changed = true;
+    const { data: _d, ...bg } = p.bg;
+    return { ...p, bg };
+  });
+  return changed ? { ...n, pages } : n;
+}
 const noteDb = {
   open() {
     return this._p || (this._p = new Promise((resolve, reject) => {
-      const r = indexedDB.open('test-app', 2);
+      const r = indexedDB.open('test-app', 3);
       r.onupgradeneeded = () => {
         const db = r.result;
         if (db.objectStoreNames.contains('sounds')) db.deleteObjectStore('sounds');
         if (!db.objectStoreNames.contains('notes')) db.createObjectStore('notes', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs', { keyPath: 'id' });
       };
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
     }));
   },
-  async tx(mode, fn) {
+  async tx(mode, fn, stores = 'notes') {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const t = db.transaction('notes', mode);
-      const req = fn(t.objectStore('notes'));
+      const t = db.transaction(stores, mode);
+      const req = fn(Array.isArray(stores) ? Object.fromEntries(stores.map((n) => [n, t.objectStore(n)])) : t.objectStore(stores));
       t.oncomplete = () => resolve(req && req.result);
       t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error || new Error('abgebrochen'));
     });
   },
+  // Notizen ohne Seitenbilder (leicht) – openNote() holt die Bilder bei Bedarf dazu
   all() { return this.tx('readonly', (s) => s.getAll()); },
-  put(note) { return this.tx('readwrite', (s) => s.put(note)); },
-  del(id) { return this.tx('readwrite', (s) => s.delete(id)); }
+  async put(note) {
+    const pending = [];
+    const slim = slimNote(note, pending);
+    await this.tx('readwrite', (st) => { pending.forEach((b) => st.blobs.put(b)); return st.notes.put(slim); }, ['notes', 'blobs']);
+    pending.forEach((b) => blobSaved.add(b.id));
+  },
+  async del(id) {
+    await this.tx('readwrite', (s) => s.delete(id));
+    this.gc().catch(() => {});
+  },
+  blob(id) { return this.tx('readonly', (s) => s.get(id), 'blobs').then((r) => r && r.data); },
+  // Seitenbilder einer Notiz aus dem Speicher holen (bg.data ergänzen)
+  async hydrate(n) {
+    if (!n || !Array.isArray(n.pages)) return n;
+    const need = n.pages.filter((p) => p && p.bg && p.bg.ref && !p.bg.data);
+    if (!need.length) return n;
+    const got = await this.tx('readonly', (s) => {
+      const out = {};
+      need.forEach((p) => { const r = s.get(p.bg.ref); r.onsuccess = () => { if (r.result) out[p.bg.ref] = r.result.data; }; });
+      return { result: out };
+    }, 'blobs');
+    need.forEach((p) => {
+      const d = got[p.bg.ref];
+      if (d) { p.bg = { ...p.bg, data: d }; blobSaved.add(p.bg.ref); }
+    });
+    return n;
+  },
+  // nicht mehr benutzte Seitenbilder löschen
+  async gc() {
+    if (window.appRestoring) return;     // während eine Sicherung geladen wird, nichts aufräumen
+    const keep = new Set();
+    const mark = (n) => (n && Array.isArray(n.pages) ? n.pages : []).forEach((p) => p && p.bg && p.bg.ref && keep.add(p.bg.ref));
+    (await this.all()).forEach(mark);
+    if (typeof note !== 'undefined' && note) mark(note);
+    const keys = await this.tx('readonly', (s) => s.getAllKeys(), 'blobs');
+    // ganz neue Bilder (letzte 10 Minuten) nie löschen – sie könnten gerade erst gespeichert werden
+    const recent = Date.now() - 10 * 60 * 1000;
+    const drop = keys.filter((k) => !keep.has(k) && !(parseInt(String(k).slice(1, 9), 36) > recent));
+    if (!drop.length) return;
+    await this.tx('readwrite', (s) => { drop.forEach((k) => s.delete(k)); }, 'blobs');
+    drop.forEach((k) => blobSaved.delete(k));
+  }
 };
 
 // ---------- Plattform ----------
@@ -624,39 +692,39 @@ function drawStroke(ctx, s) {
 // ---------- Papier ----------
 const GRID_STEP = 23.8; // ≈ 5 mm auf A4
 
-function paperLines(paper) {
+function paperLines(paper, H = H) {
   // Liefert die Linien des Papiers als Liste [Farbe, Breite, Pfad-Befehle]
   const out = [];
   if (paper === 'lines') {
     const cmds = [];
-    for (let y = 130; y < PAGE_H - 40; y += 42) cmds.push(['M', 0, y], ['L', PAGE_W, y]);
-    out.push(['#c7d2fe', 1.2, cmds], ['#fca5a5', 1.2, [['M', 90, 0], ['L', 90, PAGE_H]]]);
+    for (let y = 130; y < H - 40; y += 42) cmds.push(['M', 0, y], ['L', PAGE_W, y]);
+    out.push(['#c7d2fe', 1.2, cmds], ['#fca5a5', 1.2, [['M', 90, 0], ['L', 90, H]]]);
   } else if (paper === 'grid') {
     const cmds = [];
-    for (let x = GRID_STEP; x < PAGE_W; x += GRID_STEP) cmds.push(['M', x, 0], ['L', x, PAGE_H]);
-    for (let y = GRID_STEP; y < PAGE_H; y += GRID_STEP) cmds.push(['M', 0, y], ['L', PAGE_W, y]);
+    for (let x = GRID_STEP; x < PAGE_W; x += GRID_STEP) cmds.push(['M', x, 0], ['L', x, H]);
+    for (let y = GRID_STEP; y < H; y += GRID_STEP) cmds.push(['M', 0, y], ['L', PAGE_W, y]);
     out.push(['#dcdce1', 0.9, cmds]);
   }
   return out;
 }
 
-function forEachDot(fn) {
-  for (let x = 30; x < PAGE_W; x += 30) for (let y = 30; y < PAGE_H; y += 30) fn(x, y);
+function forEachDot(fn, H = H) {
+  for (let x = 30; x < PAGE_W; x += 30) for (let y = 30; y < H; y += 30) fn(x, y);
 }
 
-function paperSvg(paper) {
-  let s = `<rect width="${PAGE_W}" height="${PAGE_H}" fill="#fff"/>`;
-  paperLines(paper).forEach(([color, w, cmds]) => {
+function paperSvg(paper, H = H) {
+  let s = `<rect width="${PAGE_W}" height="${H}" fill="#fff"/>`;
+  paperLines(paper, H).forEach(([color, w, cmds]) => {
     s += `<path fill="none" stroke="${color}" stroke-width="${w}" d="${cmdsToSvg(cmds)}"/>`;
   });
-  if (paper === 'dots') s += `<rect width="${PAGE_W}" height="${PAGE_H}" fill="url(#paper-dots)"/>`;
+  if (paper === 'dots') s += `<rect width="${PAGE_W}" height="${H}" fill="url(#paper-dots)"/>`;
   return s;
 }
 
-function drawPaper(ctx, paper) {
+function drawPaper(ctx, paper, H = H) {
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-  paperLines(paper).forEach(([color, w, cmds]) => {
+  ctx.fillRect(0, 0, PAGE_W, H);
+  paperLines(paper, H).forEach(([color, w, cmds]) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
     cmdsToCanvas(ctx, cmds);
@@ -664,13 +732,13 @@ function drawPaper(ctx, paper) {
   });
   if (paper === 'dots') {
     ctx.fillStyle = '#b4b4bb';
-    forEachDot((x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); });
+    forEachDot((x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); }, H);
   }
 }
 
 function renderPageTo(ctx, page, scale) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  drawPaper(ctx, note.paper);
+  drawPaper(ctx, note.paper, pgH(page));
   if (page.bg) {
     bgUrl(page.bg);
     const img = bgImgs.get(page.bg);
@@ -703,7 +771,9 @@ function buildPages() {
   pageEls = note.pages.map((_, i) => {
     const wrap = document.createElement('div');
     wrap.className = 'page';
-    const svg = svgEl('svg', { viewBox: `0 0 ${PAGE_W} ${PAGE_H}`, class: 'page-live', 'data-page': i });
+    const H = pageHi(i);
+    if (H !== PAGE_H) wrap.style.aspectRatio = `${PAGE_W} / ${H}`;
+    const svg = svgEl('svg', { viewBox: `0 0 ${PAGE_W} ${H}`, class: 'page-live', 'data-page': i });
     const paper = svgEl('g');
     const ink = svgEl('g', { class: 'ink' });    // Berührungen gehen durch die Striche aufs Blatt (Radieren löscht sie sonst unterm Finger weg)
     const notes = svgEl('g');                   // Side-Notes-Markierungen
@@ -711,6 +781,7 @@ function buildPages() {
     const liveDots = svgEl('path');             // seine runden Punkte an Kehren
     const eraser = svgEl('circle', { fill: 'none', stroke: '#8e8e93', 'stroke-width': 1.5, r: 0 });
     svg.append(paper, ink, notes, live, liveDots, eraser);
+    wrap.dataset.i = i;
     const numEl = document.createElement('span');
     numEl.className = 'page-num';
     numEl.textContent = i + 1;
@@ -724,8 +795,43 @@ function buildPages() {
     return { wrap, svg, paper, ink, notes, col, live, liveDots, eraser };
   });
   snClosePop();
-  pageEls.forEach((_, i) => drawPage(i));
+  if (pageObs) pageObs.disconnect();
+  if (note.pages.length > VIRT_MIN && 'IntersectionObserver' in window) {
+    // Viele Seiten (Buch): nur die Seiten in der Nähe des Sichtbereichs zeichnen
+    pageEls.forEach((pe) => { pe.far = true; pe.unloaded = true; });
+    pageObs = new IntersectionObserver((es) => es.forEach((e) => {
+      const i = Number(e.target.dataset.i), pe = pageEls[i];
+      if (!pe || pe.wrap !== e.target) return;
+      pe.far = !e.isIntersecting;
+      if (!pe.far) { if (pe.unloaded) drawPage(i); } else unloadPage(i);
+    }), { root: pagesBox, rootMargin: '1600px 0px' });
+    pageEls.forEach((pe) => pageObs.observe(pe.wrap));
+  } else {
+    pageEls.forEach((_, i) => drawPage(i));
+  }
   $('#add-page').hidden = note.pages.length >= MAX_PAGES;
+}
+
+// ---------- Viele Seiten: entfernte Seiten auslagern ----------
+const VIRT_MIN = 8;
+let pageObs = null;
+const pageBusy = (i) => (active && active.page === i) || (sel && sel.page === i) || (editor && editor.page === i) ||
+  (typeof cropSt !== 'undefined' && cropSt && cropSt.page === i) || (lasso && lasso.page === i);
+function unloadPage(i) {
+  const pe = pageEls[i];
+  if (!pe || pe.unloaded || pageBusy(i)) return;
+  pe.paper.innerHTML = '';
+  pe.ink.innerHTML = '';
+  pe.notes.innerHTML = '';
+  pe.unloaded = true;
+  // das große Seitenbild wieder freigeben (wird beim Hinscrollen neu erzeugt)
+  const bg = note.pages[i] && note.pages[i].bg;
+  if (bg) {
+    const u = bgUrls.get(bg);
+    if (u) URL.revokeObjectURL(u);
+    bgUrls.delete(bg);
+    bgImgs.delete(bg);
+  }
 }
 
 // ---------- Hintergrundbilder (importierte PDF-Seiten und Bilder) ----------
@@ -747,14 +853,16 @@ function bgUrl(bg) {
 }
 
 function bgSvg(bg) {
-  return bg ? `<image href="${bgUrl(bg)}" x="${num(bg.x)}" y="${num(bg.y)}" width="${num(bg.width)}" height="${num(bg.height)}" preserveAspectRatio="none"/>` : '';
+  return bg && bg.data ? `<image href="${bgUrl(bg)}" x="${num(bg.x)}" y="${num(bg.y)}" width="${num(bg.width)}" height="${num(bg.height)}" preserveAspectRatio="none"/>` : '';
 }
 
 let snColTimer = 0;
 function drawPage(i) {
   const pe = pageEls[i];
   if (!pe) return;
-  pe.paper.innerHTML = paperSvg(note.paper) + bgSvg(note.pages[i].bg);
+  if (pe.far && note.pages.length > VIRT_MIN && !pageBusy(i)) { pe.unloaded = false; return unloadPage(i); }   // weit weg: erst beim Hinscrollen
+  pe.unloaded = false;
+  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i)) + bgSvg(note.pages[i].bg);
   pe.ink.innerHTML = note.pages[i].strokes.map(strokeSvg).join('');
   pe.notes.innerHTML = snMarksSvg(i);
   clearTimeout(snColTimer);
@@ -865,7 +973,9 @@ function pagesChange(fn) {
 async function rotatePage(i, dir = 1) {
   const page = note.pages[i];
   if (!page) return;
-  const old = page.bg ? { x: page.bg.x, y: page.bg.y, w: page.bg.width, h: page.bg.height } : { x: 0, y: 0, w: PAGE_W, h: PAGE_H };
+  const old = page.bg ? { x: page.bg.x, y: page.bg.y, w: page.bg.width, h: page.bg.height } : { x: 0, y: 0, w: PAGE_W, h: pgH(page) };
+  // Seite im eigenen Format (z. B. Buch-PDF): das Format dreht mit, das Bild füllt wieder die ganze Seite
+  const newH = page.h ? Math.round((PAGE_W * PAGE_W) / page.h) : null;
   let nbg = null, rect;
   if (page.bg) {
     const img = new Image();
@@ -878,7 +988,10 @@ async function rotatePage(i, dir = 1) {
     ctx.rotate((dir * Math.PI) / 2);
     ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
     nbg = await canvasToBg(c);
+    if (newH) Object.assign(nbg, { x: 0, y: 0, width: PAGE_W, height: newH });
     rect = { x: nbg.x, y: nbg.y, w: nbg.width, h: nbg.height };
+  } else if (newH) {
+    rect = { x: 0, y: 0, w: PAGE_W, h: newH };
   } else {
     const p = placeOnPage(PAGE_H, PAGE_W);
     rect = { x: p.x, y: p.y, w: p.width, h: p.height };
@@ -892,6 +1005,7 @@ async function rotatePage(i, dir = 1) {
   const k = rect.w / old.h, r2 = (v) => Math.round(v * 100) / 100;
   pagesChange(() => {
     if (nbg) page.bg = nbg;
+    if (newH) page.h = newH;
     page.strokes = page.strokes.map((s) => {
       if (s.pts) {
         const pts = s.pts.slice();
@@ -1346,7 +1460,7 @@ function textDown(e, canvas) {
   const i = Number(canvas.dataset.page);
   const rect = canvas.getBoundingClientRect();
   const x = ((e.clientX - rect.left) / rect.width) * PAGE_W;
-  const y = ((e.clientY - rect.top) / rect.height) * PAGE_H;
+  const y = ((e.clientY - rect.top) / rect.width) * PAGE_W;
   textAction = { id: e.pointerId, touch: e.pointerType === 'touch', page: i, rect, x0: x, y0: y, cx: e.clientX, cy: e.clientY, sx: e.clientX, sy: e.clientY,
     k: textAt(i, x, y), moved: false, noCreate: hadEditor, t0: performance.now(), st: pagesBox.scrollTop, sl: pagesBox.scrollLeft };
   textSkip = 0;
@@ -1355,7 +1469,7 @@ function textDown(e, canvas) {
 function textMove(e) {
   const a = textAction;
   const x = ((e.clientX - a.rect.left) / a.rect.width) * PAGE_W;
-  const y = ((e.clientY - a.rect.top) / a.rect.height) * PAGE_H;
+  const y = ((e.clientY - a.rect.top) / a.rect.width) * PAGE_W;
   if (!a.moved && Math.hypot(e.clientX - a.sx, e.clientY - a.sy) < (a.touch ? 14 : 8)) return;
   if (a.k < 0) {
     // Ziehen auf leerer Fläche = scrollen (auf dem iPad macht das der Browser selbst)
@@ -1379,7 +1493,7 @@ function textMove(e) {
   strokes[a.k] = {
     ...t,
     x: Math.max(0, Math.min(PAGE_W - t.w, t.x + x - a.x0)),
-    y: Math.max(0, Math.min(PAGE_H - h, t.y + y - a.y0))
+    y: Math.max(0, Math.min(pageHi(a.page) - h, t.y + y - a.y0))
   };
   drawPage(a.page);
 }
@@ -1432,7 +1546,7 @@ $('#pages').addEventListener('click', (e) => {
   const canvas = e.target.closest && e.target.closest('.page-live');
   if (!canvas || window.noteTool !== 'text' || textAction || performance.now() - textSkip < 700) return;
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.height) * PAGE_H;
+  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
   openEditor(i, textAt(i, x, y), x, y);
 }, true);
 
@@ -1590,7 +1704,7 @@ function styleEditor() {
   const px = pageEls[editor.page].wrap.clientWidth / PAGE_W;
   Object.assign(ed.style, {
     left: (t.x / PAGE_W) * 100 + '%',
-    top: (t.y / PAGE_H) * 100 + '%',
+    top: (t.y / pageHi(editor.page)) * 100 + '%',
     width: (t.w / PAGE_W) * 100 + '%',
     fontSize: t.size * px + 'px',
     lineHeight: TEXT_LH,
@@ -1599,7 +1713,7 @@ function styleEditor() {
     background: t.bg || 'rgba(255, 255, 255, .85)',
     boxShadow: t.border ? `0 0 0 ${TEXT_PAD * px}px ${t.bg || '#fff'}, 0 0 0 ${(TEXT_PAD + 1.5) * px}px ${t.color}` : t.bg ? `0 0 0 ${TEXT_PAD * px}px ${t.bg}` : 'none'
   });
-  Object.assign(handle.style, { left: ((t.x + t.w) / PAGE_W) * 100 + '%', top: (t.y / PAGE_H) * 100 + '%' });
+  Object.assign(handle.style, { left: ((t.x + t.w) / PAGE_W) * 100 + '%', top: (t.y / pageHi(editor.page)) * 100 + '%' });
 }
 
 // Block (Absatz) um einen Knoten
@@ -1892,7 +2006,7 @@ const avgTouch = () => {
 function toPage(e) {
   return [
     ((e.clientX - active.rect.left) / active.rect.width) * PAGE_W,
-    ((e.clientY - active.rect.top) / active.rect.height) * PAGE_H,
+    ((e.clientY - active.rect.top) / active.rect.width) * PAGE_W,
     Math.round((e.pressure || 0.5) * 100) / 100
   ];
 }
@@ -1977,7 +2091,7 @@ function onDown(e) {
   if (sel && !(e.pointerType === 'touch' && penNear())) deselectImage();
   if (window.noteTool === 'select' && !active && !(e.pointerType === 'touch' && (penNear() || isPalm(e)))) {
     const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-    const k = itemAt(i, ((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.height) * PAGE_H);
+    const k = itemAt(i, ((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.width) * PAGE_W);
     if (k >= 0) {
       selectImage(i, note.pages[i].strokes[k]);
       selDown(e);              // gleich weiterziehen können
@@ -2464,7 +2578,7 @@ function setFingerDraw(on, auto) {
 $('#finger-toggle').addEventListener('click', () => setFingerDraw(!fingerDraw));
 
 $('#add-page').addEventListener('click', () => {
-  pagesChange(() => note.pages.push({ strokes: [] }));
+  pagesChange(() => note.pages.push(blankPage(note.pages[note.pages.length - 1])));
   pageEls[pageEls.length - 1].wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
@@ -2503,6 +2617,7 @@ async function openNote(n) {
     cancelSave();
     await noteDb.del(note.id).catch(() => {});
   }
+  await noteDb.hydrate(n).catch(() => {});   // Seitenbilder (PDF) dazuholen
   note = n;
   store.set('currentNote', n.id);
   undoStack = [];
@@ -2575,12 +2690,12 @@ function libDrawThumb(n, cv) {
     const page = n.pages[0] || { strokes: [] };
     ctx.save();
     ctx.setTransform(s, 0, 0, s, 0, 0);
-    drawPaper(ctx, n.paper);
+    drawPaper(ctx, n.paper, pgH(page));
     ctx.restore();
     const ink = () => { ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0); page.strokes.forEach((st) => drawStroke(ctx, st)); ctx.restore(); };
-    if (page.bg && page.bg.data) {
-      return new Promise((res) => {
-        const u = URL.createObjectURL(new Blob([page.bg.data], { type: 'image/jpeg' }));
+    if (page.bg && (page.bg.data || page.bg.ref)) {
+      return (page.bg.data ? Promise.resolve(page.bg.data) : noteDb.blob(page.bg.ref)).then((bytes) => bytes ? new Promise((res) => {
+        const u = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
         const img = new Image();
         img.onload = img.onerror = () => {
           ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0);
@@ -2590,7 +2705,7 @@ function libDrawThumb(n, cv) {
           ink(); res();
         };
         img.src = u;
-      });
+      }) : ink());
     }
     ink();
     return;
@@ -2979,7 +3094,7 @@ $('#note-export').addEventListener('click', () => {
   const files = pages.map((page, i) => {
     const c = document.createElement('canvas');
     c.width = PAGE_W * scale;
-    c.height = PAGE_H * scale;
+    c.height = Math.round(pgH(page) * scale);
     renderPageTo(c.getContext('2d'), page, scale);
     return dataUrlToFile(c.toDataURL('image/png'), `${base}${pages.length > 1 ? ' ' + (i + 1) : ''}.png`);
   });
@@ -3050,8 +3165,7 @@ function glyphImage(ch, r) {
 const pdfColor = (hex) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ');
 
 function buildPdf(pages, paper) {
-  const S = 595.28 / PAGE_W;              // A4-Breite in PDF-Punkten
-  const H = num(PAGE_H * S);
+  const S = 595.28 / PAGE_W;              // A4-Breite in PDF-Punkten (Höhe je Seite)
   const objs = [];                        // Index 0 = Objekt 1
   const add = (body) => { objs.push(body); return objs.length; };
   const catalog = add(null);
@@ -3065,24 +3179,25 @@ function buildPdf(pages, paper) {
   pages.forEach((page) => {
     let c = '';
     const xobjs = [];
+    const PH = pgH(page), H = num(PH * S);
     const addImage = (data, w, h) => {
       const id = add({ head: `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.length} >>`, data });
       xobjs.push(`/Im${xobjs.length + 1} ${id} 0 R`);
       return `/Im${xobjs.length}`;
     };
-    if (page.bg) {
+    if (page.bg && page.bg.data) {
       const bg = page.bg;
       const im = addImage(bg.data, bg.w, bg.h);
       // Bild in PDF-Koordinaten (Ursprung unten links)
-      c += `q ${num(bg.width * S)} 0 0 ${num(bg.height * S)} ${num(bg.x * S)} ${num(PAGE_H * S - (bg.y + bg.height) * S)} cm ${im} Do Q\n`;
+      c += `q ${num(bg.width * S)} 0 0 ${num(bg.height * S)} ${num(bg.x * S)} ${num(PH * S - (bg.y + bg.height) * S)} cm ${im} Do Q\n`;
     }
     c += `q\n${S.toFixed(6)} 0 0 ${(-S).toFixed(6)} 0 ${H} cm\n1 J 1 j\n`;
-    if (!page.bg && !page.plain) paperLines(paper).forEach(([color, w, cmds]) => {
+    if (!page.bg && !page.plain) paperLines(paper, PH).forEach(([color, w, cmds]) => {
       c += `${pdfColor(color)} RG ${w} w\n${cmdsToPdf(cmds)}S\n`;
     });
     if (paper === 'dots' && !page.bg && !page.plain) {
       c += `${pdfColor('#b4b4bb')} rg\n`;
-      forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); });
+      forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); }, PH);
       c += 'f\n';
     }
     page.strokes.forEach((s) => {
@@ -3106,7 +3221,7 @@ function buildPdf(pages, paper) {
       }
     });
     c += 'Q\n';
-    const Y = (y) => num(PAGE_H * S - y * S);      // Seiten-Einheit → PDF (Ursprung unten)
+    const Y = (y) => num(PH * S - y * S);      // Seiten-Einheit → PDF (Ursprung unten)
     // Ein Stück Text: normale Zeichen als PDF-Text, andere (→, π, ₂ …) als kleines Bild
     const pdfRun = (r, text, x, y) => {
       const font = '/F' + (1 + (r.b ? 1 : 0) + (r.i ? 2 : 0));
@@ -3265,8 +3380,8 @@ function placeOnPage(w, h) {
   return { x: (PAGE_W - width) / 2, y: 0, width, height: PAGE_H };
 }
 
-async function canvasToBg(canvas) {
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+async function canvasToBg(canvas, q = 0.88) {
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
   const data = new Uint8Array(await blob.arrayBuffer());
   return { data, w: canvas.width, h: canvas.height, ...placeOnPage(canvas.width, canvas.height) };
 }
@@ -3297,8 +3412,9 @@ async function imageFileToCanvas(file, maxW, maxH) {
   }
 }
 
-// PDF-Seiten als Bilder rendern (höchstens `max` Seiten)
-async function pdfPages(file, max) {
+// PDF-Seiten als Bilder rendern (höchstens `max` Seiten). own = Seiten im Format der PDF
+// (für „PDF als neue Notiz“): jede Seite ist so hoch wie ihre PDF-Seite, das Bild füllt sie ganz.
+async function pdfPages(file, max, own = false) {
   toast('PDF wird geladen …');
   let lib;
   try { lib = await pdfLib(); } catch {
@@ -3308,11 +3424,13 @@ async function pdfPages(file, max) {
   const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const count = Math.min(pdf.numPages, max);
   const pages = [];
+  // Bücher: etwas kleinere Bilder, damit 300 Seiten nicht zu viel Platz brauchen
+  const pxW = count > 40 ? 1300 : IMPORT_WIDTH;
   for (let i = 1; i <= count; i++) {
     toast(`Seite ${i} von ${count} …`);
     const page = await pdf.getPage(i);
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: IMPORT_WIDTH / base.width });
+    const viewport = page.getViewport({ scale: pxW / base.width });
     const c = document.createElement('canvas');
     c.width = Math.round(viewport.width);
     c.height = Math.round(viewport.height);
@@ -3320,8 +3438,15 @@ async function pdfPages(file, max) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, c.width, c.height);
     await page.render({ canvasContext: ctx, viewport }).promise;
-    pages.push({ strokes: [], bg: await canvasToBg(c) });
+    const bg = await canvasToBg(c, count > 40 ? 0.82 : 0.88);
+    if (own) {
+      const h = Math.round((PAGE_W * c.height) / c.width);
+      pages.push({ strokes: [], h, bg: { ...bg, x: 0, y: 0, width: PAGE_W, height: h } });
+    } else pages.push({ strokes: [], bg });
+    page.cleanup && page.cleanup();
+    c.width = c.height = 0;          // Speicher sofort freigeben (iPad)
   }
+  pdf.destroy && pdf.destroy();
   return { pages, total: pdf.numPages };
 }
 
@@ -3329,11 +3454,11 @@ const pagesMsg = (n, total) => (total > n ? `Eingefügt (nur ${n} von ${total} S
 
 // PDF als neue Notiz
 async function importPdf(file) {
-  const r = await pdfPages(file, MAX_IMPORT_PAGES);
+  const r = await pdfPages(file, MAX_IMPORT_PAGES, true);
   if (!r) return;
   const n = newNote();
-  n.title = file.name.replace(/\.pdf$/i, '').slice(0, 40);
-  n.paper = 'blank';
+  n.title = file.name.replace(/\.pdf$/i, '').slice(0, 60);
+  n.paper = 'blank';          // nur die PDF – keine Linien/Kästchen
   n.folder = note && note.folder;
   n.pages = r.pages;
   await noteDb.put(n);
@@ -3424,7 +3549,7 @@ function viewCenter() {
     if (d < bestD) { bestD = d; best = i; }
   });
   const b = pageEls[best].svg.getBoundingClientRect();
-  return { page: best, x: clamp(((cx - b.left) / b.width) * PAGE_W, 0, PAGE_W), y: clamp(((cy - b.top) / b.height) * PAGE_H, 0, PAGE_H) };
+  return { page: best, x: clamp(((cx - b.left) / b.width) * PAGE_W, 0, PAGE_W), y: clamp(((cy - b.top) / b.width) * PAGE_W, 0, pageHi(best)) };
 }
 
 async function insertImageElement(file, at) {
@@ -3439,7 +3564,7 @@ async function insertImageElement(file, at) {
   const s = {
     tool: 'image',
     x: clamp(pos.x - w / 2, 0, PAGE_W - w),
-    y: clamp(pos.y - h / 2, 0, PAGE_H - h),
+    y: clamp(pos.y - h / 2, 0, Math.max(0, pageHi(pos.page) - h)),
     w, h, data, pw: c.width, ph: c.height
   };
   const page = note.pages[pos.page];
@@ -3543,9 +3668,9 @@ function placeSelection() {
   const b = selBounds(items);
   Object.assign(box.style, {
     left: (b.x / PAGE_W) * 100 + '%',
-    top: (b.y / PAGE_H) * 100 + '%',
+    top: (b.y / pageHi(sel.page)) * 100 + '%',
     width: (b.w / PAGE_W) * 100 + '%',
-    height: (b.h / PAGE_H) * 100 + '%'
+    height: (b.h / pageHi(sel.page)) * 100 + '%'
   });
   box.classList.toggle('menu-below', b.y < 70);
 }
@@ -3602,7 +3727,7 @@ function selDown(e) {
     handle: (e.target.dataset && e.target.dataset.h) || null,
     rect,
     x0: ((e.clientX - rect.left) / rect.width) * PAGE_W,
-    y0: ((e.clientY - rect.top) / rect.height) * PAGE_H,
+    y0: ((e.clientY - rect.top) / rect.width) * PAGE_W,
     orig: sel.items.slice(),
     idx: sel.items.map((s) => list.indexOf(s)),
     b: selBounds(sel.items),
@@ -3617,14 +3742,14 @@ function selMove(e) {
   e.preventDefault();
   e.stopPropagation();
   const x = ((e.clientX - d.rect.left) / d.rect.width) * PAGE_W;
-  const y = ((e.clientY - d.rect.top) / d.rect.height) * PAGE_H;
+  const y = ((e.clientY - d.rect.top) / d.rect.width) * PAGE_W;
   if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 2) return;
   d.moved = true;
   const B = d.b;
   let k = 1, nx, ny;
   if (!d.handle) {
     nx = clamp(B.x + x - d.x0, -B.w * 0.8, PAGE_W - B.w * 0.2);
-    ny = clamp(B.y + y - d.y0, -B.h * 0.8, PAGE_H - B.h * 0.2);
+    ny = clamp(B.y + y - d.y0, -B.h * 0.8, pageHi(sel.page) - B.h * 0.2);
     if (sel.coord) {
       nx = B.x + snapGrid(nx - B.x);
       ny = B.y + snapGrid(ny - B.y);
@@ -3665,7 +3790,7 @@ function selUp(e) {
 let lasso = null;     // { id, page, rect, pts: [x, y, …] }
 
 function lassoPoint(e) {
-  return [((e.clientX - lasso.rect.left) / lasso.rect.width) * PAGE_W, ((e.clientY - lasso.rect.top) / lasso.rect.height) * PAGE_H];
+  return [((e.clientX - lasso.rect.left) / lasso.rect.width) * PAGE_W, ((e.clientY - lasso.rect.top) / lasso.rect.width) * PAGE_W];
 }
 
 function lassoDown(e, canvas) {
@@ -3806,7 +3931,7 @@ document.addEventListener('drop', async (e) => {
   const canvas = el && el.closest && (el.closest('.page-live') || (el.closest('.page') && el.closest('.page').querySelector('.page-live')));
   if (canvas) {
     const r = canvas.getBoundingClientRect();
-    at = { page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.height) * PAGE_H };
+    at = { page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.width) * PAGE_W };
   }
   let n = 0;
   for (const f of files) {
@@ -3973,7 +4098,7 @@ const coordOpt = store.get('coordOpt', { quad: 4, unit: 2 });
 const snapGrid = (v) => Math.round(v / GRID_STEP) * GRID_STEP;
 
 function coordPoint(e, rect) {
-  return [snapGrid(((e.clientX - rect.left) / rect.width) * PAGE_W), snapGrid(((e.clientY - rect.top) / rect.height) * PAGE_H)];
+  return [snapGrid(((e.clientX - rect.left) / rect.width) * PAGE_W), snapGrid(((e.clientY - rect.top) / rect.width) * PAGE_W)];
 }
 
 function coordDown(e, canvas) {
@@ -4013,7 +4138,7 @@ function coordUp(e) {
   // auf der Seite halten (an den Kästchen ausgerichtet)
   const fit = (a, b, max) => { const s = Math.max(0, -a) - Math.max(0, b - max); return [a + s, b + s]; };
   [r.x0, r.x1] = fit(r.x0, r.x1, snapGrid(PAGE_W - 10));
-  [r.y0, r.y1] = fit(r.y0, r.y1, snapGrid(PAGE_H - 10));
+  [r.y0, r.y1] = fit(r.y0, r.y1, snapGrid(pageHi(c.page) - 10));
   placeCoord(c.page, r, null);
 }
 
@@ -4327,7 +4452,7 @@ function mathAt(i, x, y) {
 function mathDown(e, canvas) {
   if (e.pointerType !== 'touch') e.preventDefault();
   const r = canvas.getBoundingClientRect();
-  mathTap = { id: e.pointerId, page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.height) * PAGE_H, sx: e.clientX, sy: e.clientY, st: pagesBox.scrollTop };
+  mathTap = { id: e.pointerId, page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.width) * PAGE_W, sx: e.clientX, sy: e.clientY, st: pagesBox.scrollTop };
 }
 
 function mathUp(e) {
@@ -4402,7 +4527,7 @@ $('#math-ok').addEventListener('click', () => {
     if (!src) return;
     const sz = Math.round(textFs(size) * 1.15);
     const m = mathBox(parseMath(src), sz);
-    pg.strokes.push({ tool: 'math', x: clamp(x, 0, PAGE_W - m.w), y: clamp(y - m.a, 0, PAGE_H - m.a - m.d), size: sz, color: PEN_COLORS[colorSel.pen], src });
+    pg.strokes.push({ tool: 'math', x: clamp(x, 0, PAGE_W - m.w), y: clamp(y - m.a, 0, pgH(pg) - m.a - m.d), size: sz, color: PEN_COLORS[colorSel.pen], src });
   }
   pushHistory([{ page, before, after: pg.strokes.slice() }]);
   drawPage(page);
@@ -4464,9 +4589,9 @@ const snBounds = (page, n) => snABounds(page, snAnchors(n)[0]);
 
 // Nummer-Marke an einer Stelle: rechts oben (bei Unterstreichung am Ende der Linie)
 function snBadgeAt(page, a) {
-  if (a.type === 'line') { const r = a.x1 >= a.x0; return [clamp((r ? a.x1 : a.x0) + 13, 12, PAGE_W - 12), clamp((r ? a.y1 : a.y0) + 5, 12, PAGE_H - 12)]; }
+  if (a.type === 'line') { const r = a.x1 >= a.x0; return [clamp((r ? a.x1 : a.x0) + 13, 12, PAGE_W - 12), clamp((r ? a.y1 : a.y0) + 5, 12, pgH(page) - 12)]; }
   const b = snABounds(page, a);
-  return [clamp(b[2] + 2, 12, PAGE_W - 12), clamp(b[1] - 2, 12, PAGE_H - 12)];
+  return [clamp(b[2] + 2, 12, PAGE_W - 12), clamp(b[1] - 2, 12, pgH(page) - 12)];
 }
 const snBadgePos = (page, n) => snBadgeAt(page, snAnchors(n)[0]);
 
@@ -4572,7 +4697,7 @@ function snTapDown(e, canvas) {
   snTap = null;
   if (snAllHidden || window.noteTool === 'eraser') return;
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const id = snHitAt(i, ((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.height) * PAGE_H);
+  const id = snHitAt(i, ((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.width) * PAGE_W);
   if (id) snTap = { pid: e.pointerId, page: i, id, x: e.clientX, y: e.clientY, t: performance.now() };
 }
 function snTapMove(e) {
@@ -4609,7 +4734,7 @@ function snShowBubble(i, id) {
     ? '<div class="sn-pop-actions"><button type="button" data-a="edit">Bearbeiten</button></div>'
     : '<div class="sn-pop-actions"><button type="button" data-a="del">Entfernen</button><button type="button" data-a="edit">Notiz schreiben</button></div>');
   const cx = (b[0] + b[2]) / 2 / PAGE_W;
-  pop.style.top = ((a.type === 'line' ? Math.max(a.y0, a.y1) + 8 : b[3] + 4) / PAGE_H) * 100 + '%';
+  pop.style.top = ((a.type === 'line' ? Math.max(a.y0, a.y1) + 8 : b[3] + 4) / pgH(page)) * 100 + '%';
   if (cx > 0.6) pop.style.right = Math.max(0, (1 - b[2] / PAGE_W) * 100 - 2) + '%';
   else pop.style.left = Math.max(1, (b[0] / PAGE_W) * 100 - 2) + '%';
   pageEls[i].wrap.append(pop);
@@ -4656,7 +4781,7 @@ function snRenderColumns() {
     pe.col.innerHTML = '';
     if (!on) return;
     const page = note.pages[i];
-    const items = snNumbered(page).filter(({ n }) => snHasContent(n)).map(({ n, no }) => ({ n, no, top: snBounds(page, n)[1] / PAGE_H }));
+    const items = snNumbered(page).filter(({ n }) => snHasContent(n)).map(({ n, no }) => ({ n, no, top: snBounds(page, n)[1] / pgH(page) }));
     items.sort((a, b) => a.top - b.top);
     let bottom = 0;
     const h = pe.wrap.clientHeight;
@@ -4688,7 +4813,7 @@ function snDown(e, canvas) {
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   const r = canvas.getBoundingClientRect();
-  const p = [((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.height) * PAGE_H];
+  const p = [((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.width) * PAGE_W];
   snAction = { id: e.pointerId, page: Number(canvas.dataset.page), rect: r, x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
   const live = pageEls[snAction.page].live;
   for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'style', 'stroke-dasharray']) live.removeAttribute(a);
@@ -4705,7 +4830,7 @@ function snMove(e) {
   e.preventDefault();
   const a = snAction;
   a.x1 = ((e.clientX - a.rect.left) / a.rect.width) * PAGE_W;
-  a.y1 = ((e.clientY - a.rect.top) / a.rect.height) * PAGE_H;
+  a.y1 = ((e.clientY - a.rect.top) / a.rect.width) * PAGE_W;
   const live = pageEls[a.page].live;
   if (snShape(a) === 'line') {
     live.setAttribute('stroke-width', '3.2');
@@ -4907,7 +5032,7 @@ function openSnPanel(page, id, fresh, session) {
   const b = snBounds(note.pages[page], n), pe = pageEls[page];
   if (pe) {
     const r = pe.svg.getBoundingClientRect(), box = pagesBox.getBoundingClientRect();
-    const y = r.top + (b[1] / PAGE_H) * r.height;
+    const y = r.top + (b[1] / PAGE_W) * r.width;
     const bottomFree = p.classList.contains('sheet') ? box.bottom - p.offsetHeight : box.bottom;
     if (y < box.top + 20 || y > bottomFree - 60) pagesBox.scrollBy({ top: y - box.top - 120, behavior: 'smooth' });
   }
@@ -5387,21 +5512,49 @@ function openPageOverview() {
 }
 function closePageOverview() { $('#page-overview').hidden = true; }
 
+// Seiten-Vorschau zeichnen: ohne das große Seitenbild dauerhaft im Speicher zu halten
+const poCanvas = document.createElement('canvas');
+let poObs = null;
+async function poThumb(img, page) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.round(THUMB_W * dpr), H = Math.round((THUMB_W * pgH(page) / PAGE_W) * dpr), k = W / PAGE_W;
+  let bgImg = null;
+  if (page.bg && page.bg.data) {
+    const u = URL.createObjectURL(new Blob([page.bg.data], { type: 'image/jpeg' }));
+    bgImg = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
+    URL.revokeObjectURL(u);
+  }
+  poCanvas.width = W; poCanvas.height = H;
+  const ctx = poCanvas.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  drawPaper(ctx, note.paper, pgH(page));
+  if (bgImg) ctx.drawImage(bgImg, page.bg.x, page.bg.y, page.bg.width, page.bg.height);
+  page.strokes.forEach((st) => drawStroke(ctx, st));
+  img.src = poCanvas.toDataURL('image/jpeg', 0.8);
+}
+
 function renderPageOverview() {
   const grid = $('#po-grid');
   grid.innerHTML = '';
+  if (poObs) poObs.disconnect();
+  poObs = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    poObs.unobserve(e.target);
+    const pg = note.pages[Number(e.target.dataset.i)];
+    if (pg) poThumb(e.target, pg);
+  }), { root: grid.closest('.page-overview') || null, rootMargin: '400px' }) : null;
   const cur = viewCenter().page;
   note.pages.forEach((page, i) => {
     const item = document.createElement('div');
     item.className = 'po-item' + (i === cur ? ' current' : '');
     item.dataset.i = i;
-    const c = document.createElement('canvas');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = Math.round(THUMB_W * dpr);
-    c.height = Math.round((THUMB_W * PAGE_H / PAGE_W) * dpr);
-    const draw = () => renderPageTo(c.getContext('2d'), page, c.width / PAGE_W);
-    draw();
-    setTimeout(draw, 350);         // Bilder (PDF-Seiten) sind evtl. erst etwas später geladen
+    // Vorschau als kleines Bild, erst wenn sie in Sicht kommt (bei Büchern mit 300 Seiten wichtig)
+    const c = document.createElement('img');
+    c.className = 'po-thumb';
+    c.alt = '';
+    c.style.aspectRatio = `${PAGE_W} / ${pgH(page)}`;
+    c.dataset.i = i;
+    if (poObs) poObs.observe(c); else poThumb(c, page);
     const bar = document.createElement('div');
     bar.className = 'po-bar';
     bar.innerHTML = `<span class="po-no">${i + 1}</span>` +
@@ -5422,7 +5575,7 @@ function renderPageOverview() {
     });
     bar.querySelector('[data-a="add"]').addEventListener('click', () => {
       if (note.pages.length >= MAX_PAGES) return toast('Maximale Seitenzahl erreicht');
-      pagesChange(() => note.pages.splice(i + 1, 0, { strokes: [] }));
+      pagesChange(() => note.pages.splice(i + 1, 0, blankPage(page)));
       renderPageOverview();
     });
     bar.querySelector('[data-a="del"]').addEventListener('click', () => {
@@ -5483,7 +5636,7 @@ $('#page-overview-btn').addEventListener('click', openPageOverview);
 $('#po-close').addEventListener('click', closePageOverview);
 $('#po-add').addEventListener('click', () => {
   if (note.pages.length >= MAX_PAGES) return toast('Maximale Seitenzahl erreicht');
-  pagesChange(() => note.pages.push({ strokes: [] }));
+  pagesChange(() => note.pages.push(blankPage(note.pages[note.pages.length - 1])));
   renderPageOverview();
 });
 
@@ -5766,7 +5919,7 @@ let graphTable = false;
 
 function graphDown(e, canvas) {
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.height) * PAGE_H;
+  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
   // Punkt der offenen Kurve anfassen → ziehen (Stift/Maus; mit dem Finger auch am Surface)
   if (graphDraft && graphDraft.page === i && (e.pointerType !== 'touch' || !IS_IOS)) {
     const cs = csOf(note.pages[i], graphDraft.cs);
@@ -5788,7 +5941,7 @@ function graphMove(e) {
   if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 5) return;
   g.moved = true;
   const cs = csOf(note.pages[d.page], d.cs);
-  const x = ((e.clientX - g.rect.left) / g.rect.width) * PAGE_W, y = ((e.clientY - g.rect.top) / g.rect.height) * PAGE_H;
+  const x = ((e.clientX - g.rect.left) / g.rect.width) * PAGE_W, y = ((e.clientY - g.rect.top) / g.rect.width) * PAGE_W;
   const sx = cs.ox + Math.round((x - cs.ox) / GRID_STEP) * GRID_STEP, sy = cs.oy + Math.round((y - cs.oy) / GRID_STEP) * GRID_STEP;
   const [ux, uy] = csToUnit(cs, sx, sy).map((v) => Math.round(v * 1000) / 1000);
   if (d.pts.some(([px], k) => k !== g.j && Math.abs(px - ux) < 1e-6)) return;   // ein y je x
@@ -5901,7 +6054,7 @@ function graphRender() {
   // oben oder unten – je nachdem, wo die Leiste weniger vom Koordinatensystem verdeckt (Tabelle: oben wegen der Tastatur)
   bar.hidden = false;
   const box = pagesBox.getBoundingClientRect(), cv = pageEls[d.page].svg.getBoundingClientRect(), h = bar.offsetHeight;
-  const csTop = cv.top + (cs.y0 / PAGE_H) * cv.height, csBot = cv.top + (cs.y1 / PAGE_H) * cv.height;
+  const csTop = cv.top + (cs.y0 / PAGE_W) * cv.width, csBot = cv.top + (cs.y1 / PAGE_W) * cv.width;
   const cover = (t) => Math.max(0, Math.min(t + h, csBot) - Math.max(t, csTop));
   const top = box.top + 8, bottom = Math.min(box.bottom, innerHeight) - h - 8;
   bar.style.top = (graphTable || cover(top) <= cover(bottom) ? top : bottom) + 'px';

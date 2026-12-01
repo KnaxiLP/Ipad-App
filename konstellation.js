@@ -1340,12 +1340,12 @@ async function kmJump(ref) {
   const pe = pageEls[Math.min(ref.page, pageEls.length - 1)];
   if (!pe) return;
   const box = pagesBox.getBoundingClientRect(), rr = pe.svg.getBoundingClientRect();
-  pagesBox.scrollTop += rr.top - box.top + (ref.y / PAGE_H) * rr.height - box.height / 3;
+  pagesBox.scrollTop += rr.top - box.top + (ref.y / PAGE_W) * rr.width - box.height / 3;
   // kurz markieren, wo die Stelle ist
   const m = document.createElement('div');
   m.className = 'km-spot';
   m.style.left = (ref.x / PAGE_W) * 100 + '%';
-  m.style.top = (ref.y / PAGE_H) * 100 + '%';
+  m.style.top = (ref.y / pageHi(Math.min(ref.page, pageEls.length - 1))) * 100 + '%';
   pe.wrap.append(m);
   setTimeout(() => m.remove(), 2600);
   kmBackTo = back;
@@ -1369,7 +1369,7 @@ function kmPickUp(e) {
 }
 function kmPickAt(svg, cx, cy) {
   const r = svg.getBoundingClientRect();
-  kmPickDone(Number(svg.dataset.page), ((cx - r.left) / r.width) * PAGE_W, ((cy - r.top) / r.height) * PAGE_H);
+  kmPickDone(Number(svg.dataset.page), ((cx - r.left) / r.width) * PAGE_W, ((cy - r.top) / r.width) * PAGE_W);
 }
 
 // ---- Handlung: Text im Kasten, Kästen in Kästen, Verlauf, Figurenmatrix ----
@@ -2043,8 +2043,8 @@ async function kmToNote(img) {
   // (neues Objekt statt ändern: die Darstellung ist pro Objekt zwischengespeichert)
   note.pages.forEach((pg, i) => pg.strokes.forEach((st, k) => {
     if (st.tool !== 'image' || known.has(st)) return;
-    const w = Math.min(PAGE_W - 80, st.w * 1.8), h = Math.min((w * st.ph) / st.pw, PAGE_H - 80);
-    const big = { ...st, w, h, x: (PAGE_W - w) / 2, y: clamp(st.y + st.h / 2 - h / 2, 40, PAGE_H - h - 40) };
+    const PH = pgH(pg), w = Math.min(PAGE_W - 80, st.w * 1.8), h = Math.min((w * st.ph) / st.pw, PH - 80);
+    const big = { ...st, w, h, x: (PAGE_W - w) / 2, y: clamp(st.y + st.h / 2 - h / 2, 40, Math.max(40, PH - h - 40)) };
     pg.strokes[k] = big;
     const last = undoStack[undoStack.length - 1];
     if (last) last.forEach((c) => { if (c.after) c.after = c.after.map((x) => (x === st ? big : x)); });
