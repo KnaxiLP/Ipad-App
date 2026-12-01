@@ -342,7 +342,10 @@ function markerAttrs(color, width) {
 }
 // ---------- Bilder als Elemente ----------
 // Ein eingefügtes Bild liegt wie ein Strich in page.strokes:
-// { tool: 'image', x, y, w, h, data (JPEG-Bytes), pw, ph (Pixelgröße) }
+// { tool: 'image', x, y, w, h, data (JPEG-Bytes), pw, ph (Pixelgröße), crop? }
+// crop = { x, y, w, h } als Anteil (0…1) am Originalbild: zugeschnitten wird nur die Anzeige,
+// das Original bleibt erhalten – der Ausschnitt lässt sich später wieder vergrößern.
+// x/y/w/h des Elements beschreiben immer den sichtbaren Ausschnitt auf der Seite.
 const elUrls = new WeakMap();
 const elImgs = new WeakMap();
 
@@ -359,7 +362,15 @@ function imageUrl(data) {
 }
 
 function imageSvg(s) {
-  return `<image href="${imageUrl(s.data)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
+  const c = s.crop;
+  if (!c) return `<image href="${imageUrl(s.data)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
+  const pw = s.pw || 1000, ph = s.ph || 1000;
+  return `<svg x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" viewBox="${num(c.x * pw)} ${num(c.y * ph)} ${num(c.w * pw)} ${num(c.h * ph)}" preserveAspectRatio="none" overflow="hidden"><image href="${imageUrl(s.data)}" width="${pw}" height="${ph}" preserveAspectRatio="none"/></svg>`;
+}
+// Ganze (ungeschnittene) Bildfläche auf der Seite
+function imageFull(s) {
+  const c = s.crop || { x: 0, y: 0, w: 1, h: 1 }, W = s.w / c.w, H = s.h / c.h;
+  return { x: s.x - c.x * W, y: s.y - c.y * H, w: W, h: H };
 }
 
 // ---------- Textfelder ----------
@@ -530,7 +541,11 @@ function drawStroke(ctx, s) {
   if (s.tool === 'image') {
     imageUrl(s.data);
     const img = elImgs.get(s.data);
-    if (img.complete && img.naturalWidth) ctx.drawImage(img, s.x, s.y, s.w, s.h);
+    if (img.complete && img.naturalWidth) {
+      const c = s.crop;
+      if (c) ctx.drawImage(img, c.x * img.naturalWidth, c.y * img.naturalHeight, c.w * img.naturalWidth, c.h * img.naturalHeight, s.x, s.y, s.w, s.h);
+      else ctx.drawImage(img, s.x, s.y, s.w, s.h);
+    }
   } else if (s.tool === 'text') {
     drawText(ctx, s);
   } else if (s.tool === 'math') {
@@ -3021,7 +3036,11 @@ function buildPdf(pages, paper) {
       if (s.tool === 'text' || s.tool === 'math') return;   // Text und Formeln kommen weiter unten
       if (s.tool === 'image') {
         // hier ist die y-Achse schon nach unten gedreht → Bild senkrecht spiegeln
-        c += `q ${num(s.w)} 0 0 ${num(-s.h)} ${num(s.x)} ${num(s.y + s.h)} cm ${addImage(s.data, s.pw, s.ph)} Do Q\n`;
+        if (s.crop) {
+          // zugeschnitten: auf den Ausschnitt begrenzen, ganzes Bild dahinter
+          const f = imageFull(s);
+          c += `q ${num(s.x)} ${num(s.y)} ${num(s.w)} ${num(s.h)} re W n q ${num(f.w)} 0 0 ${num(-f.h)} ${num(f.x)} ${num(f.y + f.h)} cm ${addImage(s.data, s.pw, s.ph)} Do Q Q\n`;
+        } else c += `q ${num(s.w)} 0 0 ${num(-s.h)} ${num(s.x)} ${num(s.y + s.h)} cm ${addImage(s.data, s.pw, s.ph)} Do Q\n`;
         return;
       }
       if (s.tool === 'marker') {
@@ -3439,7 +3458,7 @@ function selectItems(i, items, coord) {
     : '';
   box.innerHTML = '<i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i>' +
     '<div class="img-sel-menu"><button type="button" data-act="del">Löschen</button>' +
-    '<button type="button" data-act="dup">Duplizieren</button><button type="button" data-act="sn">Side Note</button>' + colors + (coord ? coordMenu() : '') + '</div>';
+    '<button type="button" data-act="dup">Duplizieren</button>' + (items.length === 1 && items[0].tool === 'image' ? '<button type="button" data-act="crop">Zuschneiden</button>' : '') + '<button type="button" data-act="sn">Side Note</button>' + colors + (coord ? coordMenu() : '') + '</div>';
   pageEls[i].wrap.append(box);
   sel = { page: i, items, box, coord };
   placeSelection();
@@ -3450,6 +3469,8 @@ function selectItems(i, items, coord) {
   box.querySelector('[data-act="del"]').addEventListener('click', deleteSelected);
   box.querySelector('[data-act="dup"]').addEventListener('click', duplicateSelected);
   box.querySelector('[data-act="sn"]').addEventListener('click', snFromSelection);
+  const cb = box.querySelector('[data-act="crop"]');
+  if (cb) cb.addEventListener('click', () => typeof cropStart === 'function' && cropStart(i, items[0]));
   box.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('click', () => recolorSelected(b.dataset.color)));
   box.querySelectorAll('[data-quad]').forEach((b) => b.addEventListener('click', () => coordOption('quad', Number(b.dataset.quad))));
   box.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => coordOption('unit', Number(b.dataset.unit))));
@@ -3663,24 +3684,77 @@ document.addEventListener('paste', async (e) => {
   }
 });
 
-// Bild auf eine Seite ziehen (Surface/PC)
-pagesBox.addEventListener('dragover', (e) => {
-  if (e.dataTransfer && [...e.dataTransfer.items].some((it) => it.kind === 'file')) e.preventDefault();
+// ---------- Bilder hineinziehen (Drag & Drop) ----------
+// iPad: aus Fotos, Dateien, Safari (Split View / Slide Over); Surface/PC: aus dem Explorer.
+// Abgelegt wird an der Stelle unter dem Finger, mehrere Bilder leicht versetzt.
+const IMG_EXT = /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif|tiff?)$/i;
+const isImageFile = (f) => (f.type && f.type.startsWith('image/')) || IMG_EXT.test(f.name || '');
+const dragHasFiles = (dt) => !!dt && ([...(dt.types || [])].some((t) => t === 'Files' || t === 'text/uri-list' || t.startsWith('image/')));
+const canDropHere = () => document.body.dataset.view === 'notes' && note && !note.kind && !(typeof shRO === 'function' && shRO());
+
+// Dateien aus einem Drop holen – je nach Browser stecken sie in files oder nur in items
+async function droppedFiles(dt) {
+  let files = [...(dt.files || [])];
+  if (!files.length && dt.items) files = [...dt.items].filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
+  if (files.length) return files;
+  // Bild aus dem Web (z. B. aus Safari gezogen): nur möglich, wenn die Seite es erlaubt
+  const url = (dt.getData('text/uri-list') || dt.getData('text/plain') || '').split('\n').find((l) => /^(https?:|data:image)/.test(l.trim()));
+  if (!url) return [];
+  try {
+    const r = await fetch(url.trim());
+    const blob = await r.blob();
+    if (!blob.type.startsWith('image/')) return [];
+    return [new File([blob], 'bild', { type: blob.type })];
+  } catch {
+    toast('Dieses Web-Bild lässt sich nicht direkt übernehmen – erst in Fotos sichern oder kopieren und einsetzen');
+    return null;
+  }
+}
+
+let dropDepth = 0;
+const dropHint = (on) => document.body.classList.toggle('drop-hint', on);
+document.addEventListener('dragenter', (e) => {
+  if (!dragHasFiles(e.dataTransfer)) return;
+  dropDepth++;
+  if (canDropHere()) dropHint(true);
 });
-pagesBox.addEventListener('drop', async (e) => {
-  const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
-  if (!files.length) return;
+document.addEventListener('dragleave', () => { if (--dropDepth <= 0) { dropDepth = 0; dropHint(false); } });
+document.addEventListener('dragover', (e) => {
+  if (!dragHasFiles(e.dataTransfer)) return;
+  // nie das Bild „öffnen“ (sonst verlässt die App die Seite)
   e.preventDefault();
-  const canvas = e.target.closest && e.target.closest('.page-live');
+  e.dataTransfer.dropEffect = canDropHere() ? 'copy' : 'none';
+});
+document.addEventListener('drop', async (e) => {
+  if (!dragHasFiles(e.dataTransfer)) return;
+  e.preventDefault();
+  dropDepth = 0;
+  dropHint(false);
+  if (document.body.dataset.view === 'video') return;     // der Videoplayer nimmt seine Dateien selbst
+  if (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')) return;
+  if (!canDropHere()) {
+    if (document.body.dataset.view !== 'notes' || !note) return toast('Zum Einfügen erst eine Notiz öffnen');
+    return toast(note.kind ? 'Bilder gehen nur in normale Notizen' : 'Nur zum Lesen freigegeben');
+  }
+  const files = await droppedFiles(e.dataTransfer);
+  if (files === null) return;
+  if (!files.length) return toast('Hier lässt sich nur ein Bild oder PDF ablegen');
+  // Stelle auf der Seite unter dem Finger
   let at = null;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const canvas = el && el.closest && (el.closest('.page-live') || (el.closest('.page') && el.closest('.page').querySelector('.page-live')));
   if (canvas) {
     const r = canvas.getBoundingClientRect();
     at = { page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.height) * PAGE_H };
   }
+  let n = 0;
   for (const f of files) {
-    if (f.type.startsWith('image/')) await insertImageElement(f, at).catch(() => toast('Bild konnte nicht eingefügt werden'));
-    else if (f.type === 'application/pdf') await insertPdfPages(f).catch(() => toast('Import fehlgeschlagen'));
+    if (isImageFile(f)) {
+      const pos = at ? { ...at, x: at.x + n * 30, y: at.y + n * 30 } : null;
+      await insertImageElement(f, pos).then(() => n++, () => toast('Bild konnte nicht eingefügt werden'));
+    } else if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')) await insertPdfPages(f).catch(() => toast('Import fehlgeschlagen'));
   }
+  if (n > 1) toast(`${n} Bilder eingefügt`);
 });
 
 // ---------- Lineal ----------
