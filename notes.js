@@ -361,8 +361,37 @@ function imageUrl(data) {
   return u;
 }
 
+// Zugeschnittene Bilder: Der Ausschnitt liegt zusätzlich als eigenes Bild vor (cdata, cpw, cph) und
+// wird ganz normal angezeigt – Safari auf dem iPad stellt verschachtelte SVG-Ausschnitte nicht
+// zuverlässig dar. Fehlt er (z. B. Bilder aus Version 10.5), wird er einmal nachträglich erzeugt.
+const cropPending = new WeakSet();
+async function makeCropData(s) {
+  imageUrl(s.data);
+  const img = elImgs.get(s.data);
+  if (!img.complete || !img.naturalWidth) await img.decode();
+  const c = s.crop, nw = img.naturalWidth, nh = img.naturalHeight;
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(c.w * nw));
+  cv.height = Math.max(1, Math.round(c.h * nh));
+  cv.getContext('2d').drawImage(img, c.x * nw, c.y * nh, c.w * nw, c.h * nh, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92));
+  return { cdata: new Uint8Array(await blob.arrayBuffer()), cpw: cv.width, cph: cv.height };
+}
+function ensureCropData(s) {
+  if (!s.crop || s.cdata || cropPending.has(s)) return;
+  cropPending.add(s);
+  makeCropData(s).then((d) => {
+    Object.assign(s, d);
+    svgCache.delete(s);
+    if (!note) return;
+    const i = note.pages.findIndex((pg) => pg.strokes.includes(s));
+    if (i >= 0) { drawPage(i); saveNote(); }
+  }).catch(() => {});
+}
 function imageSvg(s) {
   const c = s.crop;
+  if (c && s.cdata) return `<image href="${imageUrl(s.cdata)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
+  if (c) ensureCropData(s);
   if (!c) return `<image href="${imageUrl(s.data)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
   const pw = s.pw || 1000, ph = s.ph || 1000;
   return `<svg x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" viewBox="${num(c.x * pw)} ${num(c.y * ph)} ${num(c.w * pw)} ${num(c.h * ph)}" preserveAspectRatio="none" overflow="hidden"><image href="${imageUrl(s.data)}" width="${pw}" height="${ph}" preserveAspectRatio="none"/></svg>`;
@@ -541,7 +570,9 @@ function drawStroke(ctx, s) {
   if (s.tool === 'image') {
     imageUrl(s.data);
     const img = elImgs.get(s.data);
-    if (img.complete && img.naturalWidth) {
+    const ci = s.crop && s.cdata ? (imageUrl(s.cdata), elImgs.get(s.cdata)) : null;
+    if (ci && ci.complete && ci.naturalWidth) ctx.drawImage(ci, s.x, s.y, s.w, s.h);
+    else if (img.complete && img.naturalWidth) {
       const c = s.crop;
       if (c) ctx.drawImage(img, c.x * img.naturalWidth, c.y * img.naturalHeight, c.w * img.naturalWidth, c.h * img.naturalHeight, s.x, s.y, s.w, s.h);
       else ctx.drawImage(img, s.x, s.y, s.w, s.h);
@@ -3036,7 +3067,8 @@ function buildPdf(pages, paper) {
       if (s.tool === 'text' || s.tool === 'math') return;   // Text und Formeln kommen weiter unten
       if (s.tool === 'image') {
         // hier ist die y-Achse schon nach unten gedreht → Bild senkrecht spiegeln
-        if (s.crop) {
+        if (s.crop && s.cdata) c += `q ${num(s.w)} 0 0 ${num(-s.h)} ${num(s.x)} ${num(s.y + s.h)} cm ${addImage(s.cdata, s.cpw, s.cph)} Do Q\n`;
+        else if (s.crop) {
           // zugeschnitten: auf den Ausschnitt begrenzen, ganzes Bild dahinter
           const f = imageFull(s);
           c += `q ${num(s.x)} ${num(s.y)} ${num(s.w)} ${num(s.h)} re W n q ${num(f.w)} 0 0 ${num(-f.h)} ${num(f.x)} ${num(f.y + f.h)} cm ${addImage(s.data, s.pw, s.ph)} Do Q Q\n`;

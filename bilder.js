@@ -105,19 +105,24 @@ function cropCancel() {
   cropEnd();
   if (note && note.pages[page] && note.pages[page].strokes.includes(s)) selectItems(page, [s]);
 }
-function cropApply() {
-  if (!cropSt) return;
+async function cropApply() {
+  if (!cropSt || cropSt.busy) return;
   const { page, s, full } = cropSt;
   const r = (v) => Math.round(v * 10000) / 10000;
   const c = { x: r(cropSt.c.x), y: r(cropSt.c.y), w: r(cropSt.c.w), h: r(cropSt.c.h) };
+  const whole = c.x < 0.002 && c.y < 0.002 && c.w > 0.996 && c.h > 0.996;
+  const { crop: _old, cdata: _d, cpw: _w, cph: _h, ...base } = s;
+  const n = { ...base, x: full.x + c.x * full.w, y: full.y + c.y * full.h, w: c.w * full.w, h: c.h * full.h };
+  if (!whole) {
+    // Ausschnitt einmal als eigenes Bild erzeugen (Original bleibt in data)
+    n.crop = c;
+    cropSt.busy = true;
+    try { Object.assign(n, await makeCropData(n)); } catch { /* wird beim Anzeigen nachgeholt */ }
+  }
   cropEnd();
   const pg = note && note.pages[page];
   const k = pg ? pg.strokes.indexOf(s) : -1;
   if (k < 0) return;
-  const whole = c.x < 0.002 && c.y < 0.002 && c.w > 0.996 && c.h > 0.996;
-  const { crop: _old, ...base } = s;
-  const n = { ...base, x: full.x + c.x * full.w, y: full.y + c.y * full.h, w: c.w * full.w, h: c.h * full.h };
-  if (!whole) n.crop = c;
   const before = pg.strokes.slice();
   pg.strokes[k] = n;
   pushHistory([{ page, before, after: pg.strokes.slice() }]);
