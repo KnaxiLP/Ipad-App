@@ -1434,7 +1434,10 @@ body.drop-hint[data-view="notes"] .pages::after {
   padding: 12px 20px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; pointer-events: none;
 }
 .crop-box { position: absolute; z-index: 4; touch-action: none; -webkit-user-select: none; user-select: none; }
-.crop-dim { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(.45) saturate(.6); opacity: .9; pointer-events: none; }
+.crop-dim { position: absolute; inset: 0; background-size: 100% 100%; filter: brightness(.45) saturate(.6); opacity: .9; pointer-events: none; }
+.crop-img { position: absolute; background-size: 100% 100%; pointer-events: none; }
+.crop-box, .crop-box * { -webkit-touch-callout: none; -webkit-user-drag: none; }
+.crop-bar.busy { opacity: .6; pointer-events: none; }
 .crop-win { position: absolute; overflow: visible; cursor: move; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, .35); }
 .crop-win img { position: absolute; max-width: none; pointer-events: none; }
 .crop-clip { position: absolute; inset: 0; overflow: hidden; }

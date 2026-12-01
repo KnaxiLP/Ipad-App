@@ -15,9 +15,10 @@ function cropStart(i, s) {
   const url = imageUrl(s.data);
   const el = document.createElement('div');
   el.className = 'crop-box';
-  el.innerHTML = `<img class="crop-dim" alt="" draggable="false"><div class="crop-win"><div class="crop-clip"><img alt="" draggable="false"></div><span class="crop-grid"></span>` +
+  // Vorschau aus Flächen mit Hintergrundbild (echte <img> zieht das iPad beim Gedrückthalten heraus)
+  el.innerHTML = `<div class="crop-dim"></div><div class="crop-win"><div class="crop-clip"><div class="crop-img"></div></div><span class="crop-grid"></span>` +
     ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<i data-c="${h}"></i>`).join('') + '</div>';
-  el.querySelectorAll('img').forEach((im) => { im.src = url; });
+  el.querySelectorAll('.crop-dim, .crop-img').forEach((d) => { d.style.backgroundImage = `url("${url}")`; });
   Object.assign(el.style, {
     left: (full.x / PAGE_W) * 100 + '%', top: (full.y / PAGE_H) * 100 + '%',
     width: (full.w / PAGE_W) * 100 + '%', height: (full.h / PAGE_H) * 100 + '%'
@@ -32,46 +33,69 @@ function cropStart(i, s) {
   document.body.append(bar);
   cropSt = { page: i, s, full, c, el, bar, drag: null };
   cropDraw();
-  el.addEventListener('pointerdown', cropDown);
-  el.addEventListener('pointermove', cropMove);
-  el.addEventListener('pointerup', cropUp);
-  el.addEventListener('pointercancel', cropUp);
-  // auf dem iPad soll ein Finger hier nicht die Seite verschieben
-  el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-  el.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
-  bar.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-ca]');
-    if (!a) return;
-    if (a.dataset.ca === 'reset') { cropSt.c = { x: 0, y: 0, w: 1, h: 1 }; cropDraw(); }
-    else if (a.dataset.ca === 'ok') cropApply();
-    else cropCancel();
-  });
 }
 
 function cropDraw() {
   const { el, c } = cropSt;
-  const win = el.querySelector('.crop-win'), img = win.querySelector('img');
+  const win = el.querySelector('.crop-win'), img = win.querySelector('.crop-img');
   Object.assign(win.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%' });
   // das Bild im Fenster liegt so, dass es genau mit dem abgedunkelten Ganzen übereinstimmt
   Object.assign(img.style, { width: 100 / c.w + '%', height: 100 / c.h + '%', left: (-c.x / c.w) * 100 + '%', top: (-c.y / c.h) * 100 + '%' });
 }
 
 const CROP_MIN = 0.04;
+// Alle Berührungen laufen im Zuschneide-Modus zuerst hierher (Erfassungsphase am Dokument) und
+// werden nur nach ihrer Position eingeordnet – egal, welchem Element das iPad sie zuordnet.
+// So kann kein anderer Teil der App den Tipp auf „Fertig“ als „daneben getippt / abwählen“ deuten.
+const inRect = (r, x, y, pad = 0) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+function cropHandleAt(x, y) {
+  const r = cropSt.el.querySelector('.crop-win').getBoundingClientRect();
+  const C = 28, E = 20;     // Fangbereich für Ecken / Kanten (Bildschirmpunkte)
+  const near = (px, py, d) => Math.abs(x - px) <= d && Math.abs(y - py) <= d;
+  if (near(r.left, r.top, C)) return 'nw';
+  if (near(r.right, r.top, C)) return 'ne';
+  if (near(r.right, r.bottom, C)) return 'se';
+  if (near(r.left, r.bottom, C)) return 'sw';
+  const inX = x >= r.left && x <= r.right, inY = y >= r.top && y <= r.bottom;
+  if (inX && Math.abs(y - r.top) <= E) return 'n';
+  if (inX && Math.abs(y - r.bottom) <= E) return 's';
+  if (inY && Math.abs(x - r.left) <= E) return 'w';
+  if (inY && Math.abs(x - r.right) <= E) return 'e';
+  if (inX && inY) return 'move';
+  return null;
+}
+function cropAction(a) {
+  if (a === 'reset') { cropSt.c = { x: 0, y: 0, w: 1, h: 1 }; cropDraw(); }
+  else if (a === 'ok') cropApply();
+  else if (a === 'cancel') cropCancel();
+}
 function cropDown(e) {
   if (!cropSt) return;
   e.preventDefault();
   e.stopPropagation();
-  const h = e.target.dataset && e.target.dataset.c;
-  if (!h && !e.target.closest('.crop-win')) return;       // in den abgedunkelten Bereich getippt
-  try { cropSt.el.setPointerCapture(e.pointerId); } catch {}
-  const r = cropSt.el.getBoundingClientRect();
-  cropSt.drag = { id: e.pointerId, h: h || 'move', x0: e.clientX, y0: e.clientY, W: r.width, H: r.height, c0: { ...cropSt.c } };
+  cropTapAt = performance.now();
+  if (cropSt.busy || cropSt.drag) return;
+  const x = e.clientX, y = e.clientY;
+  // 1. Knöpfe der Leiste (nach Position, nicht nach Ziel-Element)
+  for (const b of cropSt.bar.querySelectorAll('[data-ca]')) if (inRect(b.getBoundingClientRect(), x, y, 4)) return cropAction(b.dataset.ca);
+  if (inRect(cropSt.bar.getBoundingClientRect(), x, y)) return;
+  // 2. Ecken, Kanten, Ausschnitt
+  const h = cropHandleAt(x, y);
+  if (h) {
+    const r = cropSt.el.getBoundingClientRect();
+    cropSt.drag = { id: e.pointerId, h, x0: x, y0: y, W: r.width, H: r.height, c0: { ...cropSt.c } };
+    return;
+  }
+  // 3. im abgedunkelten Teil des Bildes: nichts tun; ganz daneben: übernehmen
+  if (inRect(cropSt.el.getBoundingClientRect(), x, y)) return;
+  cropApply();
 }
 function cropMove(e) {
   const d = cropSt && cropSt.drag;
-  if (!d || e.pointerId !== d.id) return;
+  if (!cropSt) return;
   e.preventDefault();
   e.stopPropagation();
+  if (!d || e.pointerId !== d.id) return;
   const dx = (e.clientX - d.x0) / d.W, dy = (e.clientY - d.y0) / d.H, o = d.c0;
   let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
   if (d.h === 'move') {
@@ -87,11 +111,25 @@ function cropMove(e) {
   cropDraw();
 }
 function cropUp(e) {
-  const d = cropSt && cropSt.drag;
-  if (!d || e.pointerId !== d.id) return;
+  if (!cropSt) return;
+  e.preventDefault();
   e.stopPropagation();
-  cropSt.drag = null;
+  if (cropSt.drag && e.pointerId === cropSt.drag.id) cropSt.drag = null;
 }
+document.addEventListener('pointerdown', cropDown, true);
+document.addEventListener('pointermove', cropMove, true);
+document.addEventListener('pointerup', cropUp, true);
+document.addEventListener('pointercancel', cropUp, true);
+// kein Scrollen/Zoomen der Seite und keine Klicks auf andere Dinge, solange zugeschnitten wird
+const cropBlock = (e) => { if (cropSt && e.cancelable) { e.preventDefault(); e.stopPropagation(); } };
+document.addEventListener('touchstart', cropBlock, { capture: true, passive: false });
+document.addEventListener('touchmove', cropBlock, { capture: true, passive: false });
+// Klicks: im Modus gesperrt, und danach nur der Klick, der noch zum letzten Tipp im Modus gehört
+let cropTapAt = 0, freeTapAt = 0;
+document.addEventListener('pointerdown', () => { if (!cropSt) freeTapAt = performance.now(); }, true);
+document.addEventListener('click', (e) => {
+  if (cropSt || (cropTapAt > freeTapAt && performance.now() - cropTapAt < 800)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 function cropEnd() {
   if (!cropSt) return;
@@ -107,6 +145,9 @@ function cropCancel() {
 }
 async function cropApply() {
   if (!cropSt || cropSt.busy) return;
+  try { await cropApplyInner(); } catch (e) { cropEnd(); toast('Zuschneiden: ' + (e && e.message ? e.message : 'Fehler')); }
+}
+async function cropApplyInner() {
   const { page, s, full } = cropSt;
   const r = (v) => Math.round(v * 10000) / 10000;
   const c = { x: r(cropSt.c.x), y: r(cropSt.c.y), w: r(cropSt.c.w), h: r(cropSt.c.h) };
@@ -117,7 +158,8 @@ async function cropApply() {
     // Ausschnitt einmal als eigenes Bild erzeugen (Original bleibt in data)
     n.crop = c;
     cropSt.busy = true;
-    try { Object.assign(n, await makeCropData(n)); } catch { /* wird beim Anzeigen nachgeholt */ }
+    cropSt.bar.classList.add('busy');
+    try { Object.assign(n, await makeCropData(n)); } catch (e) { toast('Ausschnitt-Bild: ' + e.message + ' – wird ersatzweise angezeigt'); }
   }
   cropEnd();
   const pg = note && note.pages[page];

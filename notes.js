@@ -365,17 +365,35 @@ function imageUrl(data) {
 // wird ganz normal angezeigt – Safari auf dem iPad stellt verschachtelte SVG-Ausschnitte nicht
 // zuverlässig dar. Fehlt er (z. B. Bilder aus Version 10.5), wird er einmal nachträglich erzeugt.
 const cropPending = new WeakSet();
+let clipSeq = 0;
+// mit Zeitlimit, damit nichts hängen bleibt (Safari meldet Fehler hier manchmal gar nicht)
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+function loadJpeg(data) {
+  return withTimeout(new Promise((res, rej) => {
+    const u = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+    const im = new Image();
+    im.onload = () => { res(im); setTimeout(() => URL.revokeObjectURL(u), 2000); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Bild nicht lesbar')); };
+    im.src = u;
+  }), 6000, 'Bild lädt nicht');
+}
+async function canvasJpeg(cv) {
+  const blob = await withTimeout(new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92)), 6000, 'Speichern dauert zu lange').catch(() => null);
+  if (blob) return new Uint8Array(await blob.arrayBuffer());
+  // Ersatz: über eine Daten-URL
+  const b64 = cv.toDataURL('image/jpeg', 0.92).split(',')[1], bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 async function makeCropData(s) {
-  imageUrl(s.data);
-  const img = elImgs.get(s.data);
-  if (!img.complete || !img.naturalWidth) await img.decode();
+  const img = await loadJpeg(s.data);
   const c = s.crop, nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!nw || !nh) throw new Error('Bild ohne Größe');
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(c.w * nw));
   cv.height = Math.max(1, Math.round(c.h * nh));
   cv.getContext('2d').drawImage(img, c.x * nw, c.y * nh, c.w * nw, c.h * nh, 0, 0, cv.width, cv.height);
-  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92));
-  return { cdata: new Uint8Array(await blob.arrayBuffer()), cpw: cv.width, cph: cv.height };
+  return { cdata: await canvasJpeg(cv), cpw: cv.width, cph: cv.height };
 }
 function ensureCropData(s) {
   if (!s.crop || s.cdata || cropPending.has(s)) return;
@@ -386,15 +404,19 @@ function ensureCropData(s) {
     if (!note) return;
     const i = note.pages.findIndex((pg) => pg.strokes.includes(s));
     if (i >= 0) { drawPage(i); saveNote(); }
-  }).catch(() => {});
+  }).catch((e) => toast('Zuschneiden: ' + (e && e.message ? e.message : 'Fehler')));
 }
 function imageSvg(s) {
   const c = s.crop;
   if (c && s.cdata) return `<image href="${imageUrl(s.cdata)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
-  if (c) ensureCropData(s);
-  if (!c) return `<image href="${imageUrl(s.data)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
-  const pw = s.pw || 1000, ph = s.ph || 1000;
-  return `<svg x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" viewBox="${num(c.x * pw)} ${num(c.y * ph)} ${num(c.w * pw)} ${num(c.h * ph)}" preserveAspectRatio="none" overflow="hidden"><image href="${imageUrl(s.data)}" width="${pw}" height="${ph}" preserveAspectRatio="none"/></svg>`;
+  if (c) {
+    ensureCropData(s);
+    // bis der Ausschnitt fertig ist: ganzes Bild, auf den Ausschnitt begrenzt (geht auch in Safari)
+    const f = imageFull(s), id = 'icp' + (++clipSeq);
+    return `<clipPath id="${id}"><rect x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}"/></clipPath>` +
+      `<image href="${imageUrl(s.data)}" x="${num(f.x)}" y="${num(f.y)}" width="${num(f.w)}" height="${num(f.h)}" preserveAspectRatio="none" clip-path="url(#${id})"/>`;
+  }
+  return `<image href="${imageUrl(s.data)}" x="${num(s.x)}" y="${num(s.y)}" width="${num(s.w)}" height="${num(s.h)}" preserveAspectRatio="none"/>`;
 }
 // Ganze (ungeschnittene) Bildfläche auf der Seite
 function imageFull(s) {
