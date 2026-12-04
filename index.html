@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Orbit">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" id="theme-color" content="#1c1c1e">
 
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -363,6 +363,11 @@
           <div class="row"><span>Offline-Modus</span><span class="muted" id="info-sw">–</span></div>
           <div class="row"><span>Bildschirm</span><span class="muted" id="info-screen">–</span></div>
         </div>
+        <div class="card reinstall-card" id="reinstall-card" hidden>
+          <strong>Einmal neu hinzufügen nötig</strong>
+          <p class="muted small-text">Damit oben nichts mehr unscharf ist, nutzt Orbit jetzt eine normale Statusleiste. Das übernimmt das iPad erst, wenn die App einmal neu zum Home-Bildschirm hinzugefügt wird.</p>
+          <button class="btn primary full" data-reinstall>Anleitung zeigen</button>
+        </div>
         <div class="card update-card">
           <button class="btn primary full" id="update-check">Nach Update suchen</button>
           <p class="muted small-text">Deine Notizen, Noten, Aufgaben und Python-Programme bleiben beim Update erhalten – sie liegen getrennt von den App-Dateien.</p>
@@ -396,6 +401,23 @@
     <span id="update-banner-text">Neue Version verfügbar</span>
     <button class="btn small primary" id="update-now">Jetzt aktualisieren</button>
   </div>
+
+  <!-- Dialog: App neu zum Home-Bildschirm hinzufügen (neue Statusleiste) -->
+  <dialog id="reinstall-dialog">
+    <h3>Orbit einmal neu hinzufügen</h3>
+    <p class="muted">Damit oben nichts mehr unscharf ist, nutzt Orbit jetzt eine normale Statusleiste. Das iPad übernimmt sie nur, wenn die App <b>einmal neu</b> zum Home-Bildschirm hinzugefügt wird.</p>
+    <p class="reinstall-warn"><b>Wichtig:</b> Beim Löschen vom Home-Bildschirm löscht das iPad auch alle Daten der App (Notizen, Noten …). Darum zuerst sichern!</p>
+    <ol class="reinstall-steps">
+      <li><b>Sicherung speichern</b> (Knopf unten) und die Datei z. B. in „Dateien“ sichern</li>
+      <li>Orbit-Symbol auf dem Home-Bildschirm gedrückt halten → <b>App entfernen</b></li>
+      <li>Orbit in <b>Safari</b> öffnen → Teilen → <b>„Zum Home-Bildschirm“</b></li>
+      <li>Neue App öffnen → Info → <b>„Sicherung laden“</b> → die gespeicherte Datei wählen</li>
+    </ol>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="reinstall-later">Später</button>
+      <button type="button" class="btn primary" id="reinstall-backup">Sicherung speichern</button>
+    </div>
+  </dialog>
 
   <!-- Dialog: Note hinzufügen -->
   <dialog id="grade-dialog">

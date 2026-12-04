@@ -1076,7 +1076,7 @@ body[data-note-tool="graph"] .pages .page-live { cursor: crosshair; }
     .edge-band { display: block; position: fixed; left: 0; right: 0; z-index: 9999; pointer-events: none; }
     /* oben: muss bei Safaris Treffer-Prüfung gefunden werden → nimmt Berührungen an (liegt nur im
        Bereich der Statusleiste, alle Knöpfe beginnen darunter) */
-    .edge-top { top: 0; height: max(12px, env(safe-area-inset-top)); background: var(--bg); pointer-events: auto; touch-action: none; }
+    .edge-top { top: 0; height: env(safe-area-inset-top, 0px); background: var(--bg); pointer-events: auto; touch-action: none; }   /* mit normaler Statusleiste 0 hoch */
     .edge-bottom { bottom: 0; height: max(12px, env(safe-area-inset-bottom)); background: var(--bg); }
     body[data-view="notes"] .edge-top { background: var(--bar-bg); }
     body[data-view="notes"] .edge-bottom { background: var(--canvas-bg); }
@@ -1489,3 +1489,11 @@ body.drop-hint[data-view="notes"] .pages::after {
 .channel-badge { display: inline-block; vertical-align: 3px; margin-left: 6px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #fff; background: #d97706; }
 .channel-badge[hidden] { display: none; }
 .channel-hint { margin: 0; padding: 10px 16px; }
+
+/* Hinweis: einmal neu hinzufügen */
+.reinstall-card { border: 2px solid #d97706; }
+.reinstall-card p { margin: 6px 0 12px; }
+.reinstall-warn { background: color-mix(in srgb, #d97706 14%, transparent); border-radius: 12px; padding: 10px 12px; font-size: 15px; }
+.reinstall-steps { padding-left: 22px; line-height: 1.5; margin: 12px 0; }
+.reinstall-steps li { margin: 6px 0; }
+#reinstall-dialog { width: min(480px, calc(100% - 32px)); }
