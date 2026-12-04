@@ -351,7 +351,17 @@ function b64ToBytes(b64) {
   return u8;
 }
 
-$('#backup-save').addEventListener('click', async () => {
+// Sicherung in ZWEI Schritten: Das iPad öffnet das Teilen-Menü nur direkt nach einem Tipp. Das
+// Zusammenstellen (mit PDF-Seiten) dauert aber – danach würde das Teilen-Menü blockiert. Darum:
+// 1. Tipp erstellt die Datei, 2. Tipp teilt/sichert sie sofort.
+let backupFile = null;
+function backupBtnReset() {
+  const b = $('#backup-save');
+  b.disabled = false;
+  b.textContent = 'Sicherung speichern';
+  b.classList.remove('primary');
+}
+async function buildBackupFile() {
   await flushAll();
   const local = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -359,15 +369,42 @@ $('#backup-save').addEventListener('click', async () => {
     if (k === 'untisPass') continue;     // Untis-Passwort nie in die Sicherungsdatei
     local[k] = localStorage.getItem(k);
   }
-  let notes = [];
-  try { notes = await noteDb.all(); } catch {}
+  let notes = await noteDb.all();
   // Seitenbilder (PDF-Seiten) liegen getrennt – für die Sicherung wieder dazupacken
-  for (const n of notes) await noteDb.hydrate(n).catch(() => {});
+  for (const n of notes) await noteDb.hydrate(n);
   const json = JSON.stringify({ app: 'Orbit', backup: 1, date: new Date().toISOString(), local, notes },
     (k, v) => (v instanceof Uint8Array ? { __u8: bytesToB64(v) } : v));
   const d = new Date();
   const name = `Orbit-Sicherung-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
-  shareFiles([new File([json], name, { type: 'application/json' })], 'Orbit-Sicherung');
+  let file = new File([json], name, { type: 'application/json' });
+  // manche Geräte teilen JSON nicht – dann als Text (Name bleibt .json)
+  if (navigator.canShare && !navigator.canShare({ files: [file] })) file = new File([json], name, { type: 'text/plain' });
+  return { file, notes: notes.length };
+}
+$('#backup-save').addEventListener('click', async () => {
+  const btn = $('#backup-save');
+  if (backupFile) {
+    // 2. Tipp: sofort teilen (noch innerhalb des Tipps)
+    const f = backupFile;
+    backupFile = null;
+    backupBtnReset();
+    shareFiles([f], 'Orbit-Sicherung');
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Sicherung wird erstellt …';
+  try {
+    const r = await buildBackupFile();
+    backupFile = r.file;
+    btn.disabled = false;
+    btn.classList.add('primary');
+    const sz = r.file.size < 1048576 ? Math.max(1, Math.round(r.file.size / 1024)) + ' KB' : (r.file.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    btn.textContent = `Jetzt sichern (${sz}) ›`;
+    toast(`Sicherung mit ${r.notes} Notizen bereit – nochmal tippen, dann „In Dateien sichern“`);
+  } catch (err) {
+    backupBtnReset();
+    toast('Sicherung fehlgeschlagen: ' + (err && err.message ? err.message : 'unbekannter Fehler'));
+  }
 });
 
 $('#backup-load').addEventListener('click', () => $('#backup-file').click());
