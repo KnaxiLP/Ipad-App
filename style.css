@@ -1478,3 +1478,5 @@ body.drop-hint[data-view="notes"] .pages::after {
 .more-ico .ico { width: 28px; height: 28px; }
 .back-link { padding: 4px 8px 4px 0; font-size: 17px; }
 #view-orbit .view-header.header-row { flex-wrap: wrap; }
+.py-back { margin: -4px 0 6px; }
+#view-braces .view-header.header-row, #view-video .view-header.header-row { flex-wrap: wrap; }

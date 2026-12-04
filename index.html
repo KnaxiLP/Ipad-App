@@ -28,9 +28,6 @@
       <button class="nav-item" data-view="todos"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></span><span>Aufgaben</span></button>
       <button class="nav-item" data-view="grades"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span>Noten</span></button>
       <button class="nav-item" data-view="notes"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span><span>Notizen</span></button>
-      <button class="nav-item" data-view="braces"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 2.5-2 3 1 .5 2 1.5 2 3v2c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v2c0 1.5 1 2.5 2 3-1 .5-2 1.5-2 3v2c0 2-1 3-3 3"/></svg></span><span>Klammern</span></button>
-      <button class="nav-item" data-view="python"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4M13.5 5l-3 14"/></svg></span><span>Python</span></button>
-      <button class="nav-item" data-view="video"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2.5v9L17 14"/></svg></span><span>Video</span></button>
       <button class="nav-item" data-view="more"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><circle cx="16.75" cy="16.75" r="3.25"/></svg></span><span>Sonstiges</span></button>
       <button class="nav-item" data-view="settings"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/></svg></span><span>Einstellungen</span></button>
       <button class="nav-item" data-view="info"><span class="nav-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span><span>Info</span></button>
@@ -106,6 +103,18 @@
           <button type="button" class="card more-tile" data-go="orbit">
             <span class="more-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><path d="M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 3.8 1.4 4.3 4"/></svg></span>
             <b>Klasse</b><span class="muted">Hausaufgaben und Schulaufgaben mit der Klasse teilen</span>
+          </button>
+          <button type="button" class="card more-tile" data-go="braces">
+            <span class="more-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-1 2.5-2 3 1 .5 2 1.5 2 3v2c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v2c0 1.5 1 2.5 2 3-1 .5-2 1.5-2 3v2c0 2-1 3-3 3"/></svg></span>
+            <b>Klammern</b><span class="muted">Zusammenfassungs-Klammern zum Kopieren, z. B. für Goodnotes</span>
+          </button>
+          <button type="button" class="card more-tile" data-go="python">
+            <span class="more-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4M13.5 5l-3 14"/></svg></span>
+            <b>Python</b><span class="muted">Python-Programme schreiben und ausführen</span>
+          </button>
+          <button type="button" class="card more-tile" data-go="video">
+            <span class="more-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2.5v9L17 14"/></svg></span>
+            <b>Video</b><span class="muted">Videos ansehen – auch WebM, mit Tempo, Schleife und Standbild</span>
           </button>
         </div>
       </section>
@@ -217,7 +226,7 @@
 
       <!-- Klammern -->
       <section class="view" id="view-braces">
-        <header class="view-header"><h2>Klammern</h2></header>
+        <header class="view-header header-row"><button type="button" class="btn link back-link" data-go="more">‹ Sonstiges</button><h2>Klammern</h2></header>
         <p class="subtitle">Zusammenfassungs-Klammern zum Kopieren, z. B. für Goodnotes</p>
 
         <div class="card brace-card">
@@ -268,6 +277,7 @@
 
       <!-- Python -->
       <section class="view" id="view-python">
+        <div class="py-back"><button type="button" class="btn link back-link" data-go="more">‹ Sonstiges</button></div>
         <div class="py-bar">
           <select id="py-program" class="py-select" aria-label="Programm"></select>
           <button class="btn small" id="py-new" aria-label="Neues Programm">＋</button>
@@ -290,6 +300,40 @@
           <button class="btn link small-text" id="py-clear">Leeren</button>
         </div>
         <div class="py-console" id="py-console"></div>
+      </section>
+
+      <!-- Video -->
+      <section class="view" id="view-video">
+        <header class="view-header header-row"><button type="button" class="btn link back-link" data-go="more">‹ Sonstiges</button><h2>Video</h2><span class="muted small-text vp-name" id="vp-name"></span></header>
+        <input type="file" id="vp-file" accept="video/webm,.webm,video/*,audio/*,.mkv,.ogv,.ogg" hidden>
+        <div class="card vp-empty" id="vp-empty">
+          <p><b>WebM-Videos ansehen</b></p>
+          <p class="muted">Die Dateien-App am iPad zeigt .webm nicht an – hier geht es. Auch MP4, MOV und Audio.</p>
+          <button type="button" class="btn primary" id="vp-open">Video öffnen …</button>
+          <p class="muted small-text">Am Surface: Datei einfach hierher ziehen.</p>
+        </div>
+        <div class="vp-player" id="vp-player" hidden>
+          <div class="vp-stage" id="vp-stage"></div>
+          <p class="muted vp-status" id="vp-status" hidden></p>
+          <div class="vp-seek"><span id="vp-cur">0:00</span><input type="range" id="vp-bar" min="0" max="1000" value="0" aria-label="Position"><span id="vp-dur">–:––</span></div>
+          <div class="vp-controls">
+            <button type="button" class="btn small" id="vp-start" aria-label="Zum Anfang">⏮</button>
+            <button type="button" class="btn small" id="vp-back" aria-label="10 Sekunden zurück">−10 s</button>
+            <button type="button" class="btn primary vp-play" id="vp-play" aria-label="Abspielen">▶</button>
+            <button type="button" class="btn small" id="vp-fwd" aria-label="10 Sekunden vor">+10 s</button>
+            <button type="button" class="btn small" id="vp-speed" aria-label="Tempo">1×</button>
+            <button type="button" class="btn small" id="vp-loop" aria-label="Wiederholen">🔁</button>
+            <button type="button" class="btn small" id="vp-mute" aria-label="Ton an/aus">🔊</button>
+            <button type="button" class="btn small" id="vp-full" aria-label="Vollbild">⛶</button>
+          </div>
+          <div class="vp-controls">
+            <button type="button" class="btn small" id="vp-snap">📷 Standbild in Notiz</button>
+            <button type="button" class="btn small" id="vp-snapsave">Standbild teilen</button>
+            <button type="button" class="btn small" id="vp-open2">Anderes Video …</button>
+            <button type="button" class="btn small link" id="vp-close">Schließen</button>
+          </div>
+          <p class="muted small-text" id="vp-info"></p>
+        </div>
       </section>
 
       <section class="view" id="view-settings">

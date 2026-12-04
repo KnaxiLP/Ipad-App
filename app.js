@@ -67,7 +67,7 @@ if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListen
 
 // ---------- Navigation ----------
 // Ansichten ohne eigenen Navigations-Knopf gehören zu einem anderen (z. B. Klasse → Sonstiges)
-const NAV_PARENT = { orbit: 'more' };
+const NAV_PARENT = { orbit: 'more', braces: 'more', python: 'more', video: 'more' };
 function showView(name) {
   if (!document.getElementById('view-' + name)) name = 'home';   // z. B. der entfernte Zähler
   const nav = NAV_PARENT[name] || name;
