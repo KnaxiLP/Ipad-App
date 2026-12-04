@@ -187,6 +187,23 @@ Die Links enthalten einen langen geheimen Schlüssel; auf dem Server stehen nur 
 
 Log ansehen: `journalctl -u orbit -f`
 
+## Server aktualisieren (ein Befehl)
+
+Im Server-Ordner auf dem Pi:
+
+```bash
+cd ~/orbit
+bash update.sh
+```
+
+Das Skript sichert zuerst `orbit-data.json` (nach `backups/vor-update-…json`), holt die neuesten
+Server-Dateien, prüft sie, startet den Dienst neu und testet ihn. Beim allerersten Mal das Skript
+selbst holen:
+
+```bash
+cd ~/orbit && curl -fsSLO https://raw.githubusercontent.com/KnaxiLP/Ipad-App/claude/exciting-cray-gdxnse/orbit-server/update.sh && bash update.sh
+```
+
 ## Geteilte Diagramme zurückholen (z. B. nach Löschen der App)
 
 Der Server speichert den vollständigen Inhalt jedes geteilten Diagramms (Konstellation, Schaubild,
