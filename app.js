@@ -66,9 +66,13 @@ new MutationObserver(updateThemeColor).observe(document.body, { attributes: true
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateThemeColor);
 
 // ---------- Navigation ----------
+// Ansichten ohne eigenen Navigations-Knopf gehören zu einem anderen (z. B. Klasse → Sonstiges)
+const NAV_PARENT = { orbit: 'more' };
 function showView(name) {
+  if (!document.getElementById('view-' + name)) name = 'home';   // z. B. der entfernte Zähler
+  const nav = NAV_PARENT[name] || name;
   document.querySelectorAll('.nav-item').forEach((b) =>
-    b.classList.toggle('active', b.dataset.view === name)
+    b.classList.toggle('active', b.dataset.view === nav)
   );
   document.querySelectorAll('.view').forEach((v) =>
     v.classList.toggle('active', v.id === 'view-' + name)
@@ -81,8 +85,17 @@ function showView(name) {
 }
 
 document.querySelectorAll('.nav-item').forEach((btn) =>
-  btn.addEventListener('click', () => showView(btn.dataset.view))
+  btn.addEventListener('click', () => {
+    showView(btn.dataset.view);
+    // „Notizen“ öffnet die Übersicht aller Notizen
+    if (btn.dataset.view === 'notes' && typeof showNotesList === 'function' && typeof note !== 'undefined' && note) showNotesList();
+  })
 );
+// Kacheln / Zurück-Knöpfe: data-go="ansicht"
+document.addEventListener('click', (e) => {
+  const g = e.target.closest && e.target.closest('[data-go]');
+  if (g) showView(g.dataset.go);
+});
 
 // ---------- Start ----------
 function updateClock() {
@@ -98,7 +111,6 @@ function updateClock() {
 
 function updateStats() {
   $('#stat-todos').textContent = todos.filter((t) => !t.done).length;
-  $('#stat-counter').textContent = counter;
   const avg = window.gradeAverage ? window.gradeAverage() : null;
   $('#stat-grade').textContent = avg == null ? '–' : formatGrade(avg);
 }
@@ -168,22 +180,6 @@ $('#todo-form').addEventListener('submit', (e) => {
   saveTodos();
 });
 
-// ---------- Zähler ----------
-let counter = store.get('counter', 0);
-
-function setCounter(value, haptic = true) {
-  counter = value;
-  store.set('counter', counter);
-  $('#counter-value').textContent = counter;
-  updateStats();
-  if (haptic && navigator.vibrate) navigator.vibrate(10);
-}
-
-document.querySelectorAll('[data-step]').forEach((btn) =>
-  btn.addEventListener('click', () => setCounter(counter + Number(btn.dataset.step)))
-);
-$('#counter-reset').addEventListener('click', () => setCounter(0));
-
 // ---------- Info ----------
 function updateInfo() {
   $('#info-standalone').textContent = isStandalone ? 'Ja' : 'Nein (Browser)';
@@ -218,14 +214,56 @@ function showUpdateBanner() {
 }
 $('#update-now').addEventListener('click', applyUpdate);
 
+// ---------- Versionsnummer ----------
+// Es gibt genau EINE Versionsnummer: APP_VERSION in sw.js (Hauptversion.Funktionen.Korrekturen).
+// Angezeigt wird die Version, die gerade wirklich läuft – also die des aktiven Service Workers,
+// aus dessen Speicher alle App-Dateien kommen.
+function askSwVersion(sw) {
+  return new Promise((resolve) => {
+    if (!sw) return resolve(null);
+    const ch = new MessageChannel();
+    const t = setTimeout(() => resolve(null), 2000);
+    ch.port1.onmessage = (e) => { clearTimeout(t); resolve(e.data && e.data.version); };
+    sw.postMessage({ type: 'version' }, [ch.port2]);
+  });
+}
+const swVersionOf = (text) => ((/APP_VERSION\s*=\s*'([^']+)'/.exec(text) || [])[1] || null);
+async function showVersion() {
+  let v = null;
+  if ('serviceWorker' in navigator) v = await askSwVersion(navigator.serviceWorker.controller);
+  if (!v) {
+    // ohne aktiven Service Worker (erster Start, Browser): Version aus der Datei lesen
+    try { v = swVersionOf(await (await fetch('sw.js', { cache: 'no-store' })).text()); } catch {}
+  }
+  $('#info-version').textContent = v || 'unbekannt';
+  window.appVersion = v;
+  return v;
+}
+// Neueste Version auf dem Server (nur zur Anzeige, ändert nichts)
+async function checkLatest() {
+  if (!navigator.onLine) return null;
+  try {
+    const latest = swVersionOf(await (await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' })).text());
+    const cur = window.appVersion;
+    $('#info-latest-row').hidden = !latest || latest === cur;
+    if (latest) $('#info-latest').textContent = latest + (cur && latest !== cur ? ' – Update verfügbar' : '');
+    return latest;
+  } catch { return null; }
+}
+window.addEventListener('viewchange', (e) => { if (e.detail === 'info') showVersion().then(checkLatest); });
+
 let swReg = null;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController) showUpdateBanner();   // neue Version ist aktiv, Seite läuft noch mit der alten
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    if (!hadController) return showVersion();
+    // neue Version ist installiert, die Seite läuft noch mit der alten
+    const v = await askSwVersion(navigator.serviceWorker.controller);
+    $('#update-banner-text').textContent = v ? `Version ${v} ist bereit` : 'Neue Version verfügbar';
+    showUpdateBanner();
   });
   navigator.serviceWorker.register('sw.js')
-    .then((reg) => { swReg = reg; $('#info-sw').textContent = 'Aktiv'; })
+    .then((reg) => { swReg = reg; $('#info-sw').textContent = 'Aktiv'; showVersion(); })
     .catch(() => { $('#info-sw').textContent = 'Nicht verfügbar'; });
 } else {
   $('#info-sw').textContent = 'Nicht unterstützt';
@@ -253,7 +291,7 @@ $('#update-check').addEventListener('click', async () => {
       setTimeout(applyUpdate, 400);
       return;
     }
-    toast('Du hast bereits die neueste Version');
+    toast(`Du hast bereits die neueste Version (${(await showVersion()) || '?'})`);
   } catch {
     toast('Update-Suche fehlgeschlagen');
   }
@@ -324,7 +362,6 @@ $('#backup-file').addEventListener('change', async (e) => {
 
 // ---------- Start ----------
 renderTodos();
-setCounter(counter, false);
 updateClock();
 updateInfo();
 setInterval(updateClock, 1000);

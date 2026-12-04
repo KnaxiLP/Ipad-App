@@ -1468,3 +1468,13 @@ body.drop-hint[data-view="notes"] .pages::after {
 .crop-bar .btn { border-radius: 999px; padding: 8px 14px; white-space: nowrap; }
 .crop-hint { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @media (max-width: 700px) { .crop-hint { display: none; } }
+
+/* ---------- Sonstiges ---------- */
+.more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.more-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; border: 0; font: inherit; color: var(--text); cursor: pointer; }
+.more-tile b { font-size: 18px; }
+.more-tile .muted { font-size: 14px; line-height: 1.35; }
+.more-ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; margin-bottom: 6px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.more-ico .ico { width: 28px; height: 28px; }
+.back-link { padding: 4px 8px 4px 0; font-size: 17px; }
+#view-orbit .view-header.header-row { flex-wrap: wrap; }

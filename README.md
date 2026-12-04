@@ -203,15 +203,31 @@ python3 -m http.server 8000
 | `sw.js` | Service Worker für Offline-Nutzung |
 | `icons/` | App-Icons (aus `icon.svg` erzeugt) |
 
-> Die App lädt Updates im Hintergrund – Änderungen erscheinen spätestens beim
-> zweiten Öffnen. Neue Dateien müssen in `sw.js` in die `FILES`-Liste.
+> Neue Dateien müssen in `sw.js` in die `FILES`-Liste. Nach jeder Änderung die Version
+> hochzählen (siehe „Versionen“), sonst bekommen die Geräte das Update nicht.
 
 ## Updates & Datensicherung
 
 - **Info → „Nach Update suchen“** lädt die neueste Version. Offene Änderungen werden vorher gespeichert.
-- Liegt eine neue Version bereit, erscheint unten **„Jetzt aktualisieren“**.
+- Liegt eine neue Version bereit, erscheint unten **„Version … ist bereit – Jetzt aktualisieren“**.
+- **Info → Version** zeigt die Version, die gerade wirklich läuft; ist auf dem Server eine neuere, steht darunter „Neueste Version … – Update verfügbar“.
 - Notizen, Noten, Aufgaben und Python-Programme bleiben bei Updates erhalten, weil sie getrennt von den App-Dateien gespeichert sind.
 - **„Sicherung speichern“** erzeugt eine JSON-Datei mit allen Daten. **„Sicherung laden“** spielt diese Datei wieder ein. Mach das, bevor du die App vom Home-Bildschirm löschst.
+
+## Versionen
+
+Die Versionsnummer steht an genau einer Stelle: `APP_VERSION` in `sw.js`, im Format
+**Hauptversion.Funktionen.Korrekturen** (z. B. 11.1.0).
+
+```sh
+scripts/version.sh fix       # nur Fehler behoben:  11.1.0 → 11.1.1
+scripts/version.sh feature   # neue Funktion:       11.1.3 → 11.2.0
+scripts/version.sh major     # großer Umbau:        11.2.0 → 12.0.0
+```
+
+Jede Version hat einen eigenen, vollständigen Speicher im Service Worker. Die App-Dateien
+kommen immer aus dem Speicher der laufenden Version – es läuft nie eine Mischung aus alten
+und neuen Dateien.
 
 ## Werkzeugleiste
 
