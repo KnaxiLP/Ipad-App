@@ -188,30 +188,24 @@ function updateInfo() {
 }
 window.addEventListener('resize', updateInfo);
 
-// ---------- Hinweis: einmal neu zum Home-Bildschirm hinzufügen ----------
-// Die Statusleiste ist jetzt „default“ (keine Unschärfe oben). iPadOS liest diese Einstellung aber
-// nur beim Hinzufügen zum Home-Bildschirm. Läuft die App noch mit der alten, durchsichtigen
-// Statusleiste, reicht der Inhalt unter die Statusleiste (Abstand oben > 0) – dann Hinweis zeigen.
-function needsReinstall() {
-  const ios = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (!ios || !isStandalone) return false;
+// ---------- Diagnose: was liegt am oberen Rand? ----------
+// iPadOS (ab 26) malt oben eine Unschärfe, außer an der Prüfstelle (Mitte, knapp unter dem Rand)
+// liegt ein festes, deckendes Element. Hier sieht man, was dort tatsächlich gefunden wird.
+function edgeInfo() {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden';
   document.body.append(probe);
   const inset = parseFloat(getComputedStyle(probe).paddingTop) || 0;
   probe.remove();
-  return inset > 0;
+  const name = (el) => {
+    if (!el) return '–';
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    return `${el.className && typeof el.className === 'string' ? el.className.split(' ')[0] : el.tagName.toLowerCase()} (${cs.position}, ${Math.round(r.width)}×${Math.round(r.height)}, ${cs.backgroundColor})`;
+  };
+  const x = innerWidth / 2;
+  return `Statusleiste ${Math.round(inset)} px · bei 4 px: ${name(document.elementFromPoint(x, 4))} · bei ${Math.round(inset + 4)} px: ${name(document.elementFromPoint(x, inset + 4))}`;
 }
-function showReinstall() { if (!$('#reinstall-dialog').open) $('#reinstall-dialog').showModal(); }
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-reinstall]')) showReinstall(); });
-$('#reinstall-later').addEventListener('click', () => { store.set('reinstallLater', Date.now()); $('#reinstall-dialog').close(); });
-$('#reinstall-backup').addEventListener('click', () => $('#backup-save').click());
-setTimeout(() => {
-  if (!needsReinstall()) return;
-  $('#reinstall-card').hidden = false;
-  // höchstens einmal am Tag von selbst
-  if (Date.now() - store.get('reinstallLater', 0) > 24 * 3600 * 1000) showReinstall();
-}, 1500);
+window.addEventListener('viewchange', (e) => { if (e.detail === 'info') setTimeout(() => { $('#info-edge').textContent = edgeInfo(); }, 300); });
 
 // ---------- Install-Hinweis ----------
 if (!isStandalone && !store.get('bannerClosed', false)) {
