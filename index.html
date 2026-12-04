@@ -18,6 +18,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- iPad (Home-Bildschirm-App, iPadOS 26+): Safari malt oben/unten einen Unschärfe-Rand, außer dort
+       liegt ein echtes, deckendes, festes Element über fast die ganze Breite (≥ 12 px hoch), das von
+       Anfang an im HTML steht. Diese zwei Streifen sind genau das (Farbe = Farbe direkt darunter). -->
+  <div class="edge-band edge-top" aria-hidden="true"></div>
+  <div class="edge-band edge-bottom" aria-hidden="true"></div>
   <div class="app">
     <nav class="sidebar" aria-label="Navigation">
       <h1 class="sidebar-title"><img src="icons/icon-192.png" alt="" class="brand-icon">Orbit <span class="channel-badge" id="channel-badge" hidden></span></h1>
@@ -426,6 +431,7 @@
 
   <!-- Dialog: Liste aller Notizen -->
   <dialog id="notes-dialog" class="library">
+    <div class="edge-band edge-top lib-band" aria-hidden="true"></div>
     <header class="lib-head">
       <div class="lib-titlebar">
         <button type="button" class="lib-back" id="lib-home">‹ Orbit</button>

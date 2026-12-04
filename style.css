@@ -1066,18 +1066,22 @@ body[data-note-tool="graph"] .pages .page-live { cursor: crosshair; }
 .ig-done { color: #16a34a; font-weight: 600; }
 .orbit-new form #orbit-paste { flex: none; }
 
-/* iPad (Home-Bildschirm-App): Ab iPadOS 26 malt das System über/unter der App einen
-   Unschärfe-Verlauf – außer es findet am Rand ein festes, deckendes Element über (fast) die ganze
-   Breite und höher als 10px. Dann nimmt es dessen Farbe. Diese Streifen sind genau das. */
+/* iPad (Home-Bildschirm-App): Ab iPadOS 26 malt das System oben/unten einen Unschärfe-Rand – außer
+   dort liegt ein echtes, deckendes, festes Element (im HTML von Anfang an, nicht nachträglich
+   eingefügt), ≥ 12 px hoch und fast so breit wie der Bildschirm, ganz oben in der Stapelfolge.
+   Dann nimmt das System dessen Farbe. Die .edge-band-Streifen in index.html sind genau das. */
+.edge-band { display: none; }
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) {
-    body::before, body[data-view="notes"]::after {
-      content: ''; position: fixed; left: 0; right: 0; z-index: 5; pointer-events: none;   /* unter Side-Note-Blatt & Co. */
-    }
-    body::before { top: 0; height: max(12px, env(safe-area-inset-top)); background: var(--bg); }
-    body[data-view="notes"]::before { background: var(--bar-bg); }
-    body[data-view="notes"]::after { bottom: 0; height: max(12px, env(safe-area-inset-bottom)); background: var(--canvas-bg); }
+    .edge-band { display: block; position: fixed; left: 0; right: 0; z-index: 9999; pointer-events: none; }
+    .edge-top { top: 0; height: max(12px, env(safe-area-inset-top)); background: var(--bg); }
+    .edge-bottom { bottom: 0; height: max(12px, env(safe-area-inset-bottom)); background: var(--bg); }
+    body[data-view="notes"] .edge-top { background: var(--bar-bg); }
+    body[data-view="notes"] .edge-bottom { background: var(--canvas-bg); }
     body[data-view="notes"] .pages { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+    .content { padding-bottom: calc(32px + max(12px, env(safe-area-inset-bottom))); }
+    /* Notiz-Übersicht liegt als Vollbild über allem – eigener Streifen in Farbe ihrer Kopfzeile */
+    .edge-band.lib-band { background: var(--card); }
   }
 }
 
