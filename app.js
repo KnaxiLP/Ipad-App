@@ -424,6 +424,11 @@ $('#backup-file').addEventListener('change', async (e) => {
     data = JSON.parse(await file.text(), (k, v) => (v && typeof v === 'object' && typeof v.__u8 === 'string' ? b64ToBytes(v.__u8) : v));
   } catch { data = null; }
   if (!data || !['Orbit', 'Lernheft'].includes(data.app) || !data.local || !Array.isArray(data.notes)) return toast('Keine gültige Orbit-Sicherung');
+  // Diagramme aus der Datei absichern (die Datei könnte von jemand anderem stammen)
+  if (typeof docSafe === 'function') data.notes.forEach((n) => {
+    if (n && (n.kind === 'kmap' || n.kind === 'cmp') && n[n.kind]) n[n.kind] = docSafe(n[n.kind]);
+    if (n && typeof n.title === 'string') n.title = docSafe(n.title);
+  });
   const when = data.date ? new Date(data.date).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?';
   const cnt = (k) => { try { const v = JSON.parse(data.local[k] || 'null'); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
   const summary = `${data.notes.length} Notizen · ${cnt('noteFolders')} Ordner · ${cnt('exams')} Schulaufgaben · ${cnt('todos')} Aufgaben · ${cnt('subjects')} Fächer · ${cnt('pyPrograms')} Python-Programme`;

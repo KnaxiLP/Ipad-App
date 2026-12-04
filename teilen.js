@@ -80,7 +80,34 @@ async function shPull(force) {
   }
   shBadge();
 }
+// ---- Fremde Diagramme absichern ----
+// Inhalte von anderen (geteilte Links, Sicherungsdateien) landen beim Zeichnen in HTML/SVG. Damit
+// niemand über einen präparierten Namen, eine Farbe oder Kennung Code einschleusen kann (der z. B.
+// das Untis-Passwort auslesen könnte), werden Zeichen, mit denen man aus Text/Attributen ausbricht,
+// durch gleich aussehende harmlose ersetzt und Farben streng geprüft.
+const DOC_SAFE_CH = { '<': '＜', '>': '＞', '"': '＂', '`': 'ˋ' };
+function docSafe(v, key, depth = 0) {
+  if (depth > 40) return null;
+  if (typeof v === 'string') {
+    if (/(color|fill|stroke)$/i.test(key || '')) return /^#[0-9a-fA-F]{3,8}$/.test(v) || /^[a-zA-Z]{3,20}$/.test(v) ? v : '#6b7280';
+    return v.replace(/[<>"`]/g, (ch) => DOC_SAFE_CH[ch]);
+  }
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (Array.isArray(v)) return v.map((x) => docSafe(x, key, depth + 1));
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (!/^[\w$:.|-]{1,120}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      o[k] = docSafe(x, k, depth + 1);
+    }
+    return o;
+  }
+  return typeof v === 'boolean' || v === null ? v : null;
+}
+
 function shApply(n, data, title) {
+  data = docSafe(data);
+  if (title != null) title = docSafe(String(title));
   const key = SH_KINDS[n.kind], view = n[key] && n[key].view;
   n[key] = { ...data, view };
   if (title != null) { n.title = title; $('#note-title').value = title; }
@@ -222,14 +249,14 @@ async function shOpenPending() {
   if (n) {
     // schon da: Berechtigung ggf. ändern (z. B. jetzt Bearbeiten-Link) und neuesten Stand übernehmen
     if (n.shared.role !== 'owner') Object.assign(n.shared, { t: P.t, role: r.role });
-    n[SH_KINDS[r.kind]] = { ...r.data, view: (n[SH_KINDS[r.kind]] || {}).view };
+    n[SH_KINDS[r.kind]] = { ...docSafe(r.data), view: (n[SH_KINDS[r.kind]] || {}).view };
     n.shared.ver = r.ver;
-    n.title = r.title;
+    n.title = docSafe(r.title || "");
   } else {
     n = newNote();
     n.kind = r.kind;
-    n.title = r.title || '';
-    n[SH_KINDS[r.kind]] = r.data;
+    n.title = docSafe(r.title || '');
+    n[SH_KINDS[r.kind]] = docSafe(r.data);
     n.shared = { id: r.id, t: P.t, role: r.role, ver: r.ver, ownerName: r.ownerName };
   }
   await noteDb.put(n).catch(() => {});
