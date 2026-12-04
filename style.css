@@ -1074,7 +1074,9 @@ body[data-note-tool="graph"] .pages .page-live { cursor: crosshair; }
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) {
     .edge-band { display: block; position: fixed; left: 0; right: 0; z-index: 9999; pointer-events: none; }
-    .edge-top { top: 0; height: max(12px, env(safe-area-inset-top)); background: var(--bg); }
+    /* oben: muss bei Safaris Treffer-Prüfung gefunden werden → nimmt Berührungen an (liegt nur im
+       Bereich der Statusleiste, alle Knöpfe beginnen darunter) */
+    .edge-top { top: 0; height: max(12px, env(safe-area-inset-top)); background: var(--bg); pointer-events: auto; touch-action: none; }
     .edge-bottom { bottom: 0; height: max(12px, env(safe-area-inset-bottom)); background: var(--bg); }
     body[data-view="notes"] .edge-top { background: var(--bar-bg); }
     body[data-view="notes"] .edge-bottom { background: var(--canvas-bg); }
