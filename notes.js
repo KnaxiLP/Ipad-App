@@ -2855,6 +2855,7 @@ function renderNotesList() {
   const fname = inFolder ? folderName(folderFilter) : '';
   $('#lib-title').textContent = inFolder ? fname : 'Meine Notizen';
   $('#lib-back').hidden = !inFolder;
+  $('#lib-home').hidden = inFolder;
   $('#lib-folder-btn').hidden = !inFolder;
   $('#lib-sort').value = libSort;
   const q = $('#notes-search').value.trim().toLowerCase();
@@ -2972,6 +2973,8 @@ function pickFolder(n) {
 }
 
 $('#notes-search').addEventListener('input', renderNotesList);
+// direkt zur Orbit-Übersicht (Startseite)
+$('#lib-home').addEventListener('click', () => { $('#notes-dialog').close(); showView('home'); });
 $('#lib-back').addEventListener('click', () => { folderFilter = 'all'; store.set('notesFolder', 'all'); renderNotesList(); });
 $('#lib-sort').addEventListener('change', (e) => { libSort = e.target.value; store.set('notesSort', libSort); libSortCache(); renderNotesList(); });
 $('#lib-new').addEventListener('click', (e) => { e.stopPropagation(); libPop($('#lib-new-menu'), e.currentTarget); });
