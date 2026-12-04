@@ -186,3 +186,20 @@ Die Links enthalten einen langen geheimen Schlüssel; auf dem Server stehen nur 
 | „Du bist nicht (mehr) in dieser Klasse“ | Du wurdest entfernt. Mit dem Code neu beitreten. |
 
 Log ansehen: `journalctl -u orbit -f`
+
+## Geteilte Diagramme zurückholen (z. B. nach Löschen der App)
+
+Der Server speichert den vollständigen Inhalt jedes geteilten Diagramms (Konstellation, Schaubild,
+Vergleich). Mit `wiederherstellen.py` macht man daraus eine Datei für Orbit:
+
+```sh
+cd ~/orbit-server            # Ordner, in dem orbit_server.py liegt
+python3 wiederherstellen.py                         # alle Diagramme anzeigen (mit Kennung)
+python3 wiederherstellen.py --owner DEINE-KENNUNG --serve
+```
+
+Mit `--serve` zeigt das Skript eine Adresse (`http://…:8765/…`). Die in **Safari auf dem iPad**
+öffnen (gleiches WLAN), die Datei „In Dateien sichern“, dann in Orbit **Info → „Sicherung laden“**.
+Es werden nur Notizen hinzugefügt – Einstellungen und vorhandene Notizen bleiben. Danach Strg+C.
+Liegt die Datendatei woanders (ORBIT_DATA), den Pfad mit `--data /pfad/orbit-data.json` angeben.
+

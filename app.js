@@ -427,6 +427,17 @@ $('#backup-file').addEventListener('change', async (e) => {
   const when = data.date ? new Date(data.date).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?';
   const cnt = (k) => { try { const v = JSON.parse(data.local[k] || 'null'); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
   const summary = `${data.notes.length} Notizen · ${cnt('noteFolders')} Ordner · ${cnt('exams')} Schulaufgaben · ${cnt('todos')} Aufgaben · ${cnt('subjects')} Fächer · ${cnt('pyPrograms')} Python-Programme`;
+  if (data.notesOnly) {
+    // nur Notizen (z. B. vom Server zurückgeholte Diagramme) – Einstellungen bleiben unverändert
+    if (!confirm(`${data.notes.length} Notizen hinzufügen?\n\n${data.notes.map((n) => '– ' + (n.title || '(ohne Titel)')).slice(0, 15).join('\n')}\n\nDeine jetzigen Notizen und Einstellungen bleiben erhalten.`)) return;
+    try {
+      await flushAll();
+      for (const n of data.notes) await noteDb.put(n);
+    } catch (err) { return toast('Laden fehlgeschlagen: ' + (err && err.message ? err.message : 'unbekannter Fehler')); }
+    toast(`${data.notes.length} Notizen hinzugefügt`);
+    setTimeout(() => location.reload(), 900);
+    return;
+  }
   const keep = data.notes.length ? 'Notizen aus der Sicherung werden hinzugefügt bzw. ersetzt – deine jetzigen anderen Notizen bleiben erhalten.' : 'Diese Sicherung enthält KEINE Notizen – deine jetzigen Notizen bleiben erhalten.';
   if (!confirm(`Sicherung vom ${when} laden?\n\n${summary}\n\n${keep}\nEinstellungen, Noten, Aufgaben usw. werden durch die Sicherung ersetzt.`)) return;
   try {
