@@ -2642,9 +2642,20 @@ function noteName(n) {
   return n.title || (n.kind === 'kmap' ? (n.kmap && n.kmap.flavor === 'free' ? 'Unbenanntes Schaubild' : 'Unbenannte Konstellation') : n.kind === 'cmp' ? 'Unbenannter Vergleich' : 'Unbenannte Notiz');
 }
 
+let libLoading = false;
 async function showNotesList() {
+  // Übersicht SOFORT öffnen (mit dem letzten Stand) – sonst blitzt erst die Notiz auf,
+  // während die Liste aus dem Speicher geladen wird
+  if (!$('#notes-dialog').open) {
+    libLoading = !notesCache.length;
+    if (folderFilter !== 'all' && !folders.some((f) => f.id === folderFilter)) folderFilter = 'all';
+    renderNotesList();
+    $('#notes-dialog').showModal();
+  }
   let all = [];
   try { all = await noteDb.all(); } catch {}
+  libLoading = false;
+  if (!note) { notesCache = all; libSortCache(); return renderNotesList(); }
   // Aktuelle Notiz mit ihrem neuesten Stand anzeigen
   all = all.filter((n) => n.id !== note.id);
   if (!isEmpty(note)) all.push(note);
@@ -2652,7 +2663,6 @@ async function showNotesList() {
   libSortCache();
   if (folderFilter !== 'all' && !folders.some((f) => f.id === folderFilter)) folderFilter = 'all';
   renderNotesList();
-  if (!$('#notes-dialog').open) $('#notes-dialog').showModal();
 }
 
 // ---------- Ordner ----------
@@ -2897,7 +2907,7 @@ function renderNotesList() {
     const n = notesCache.find((x) => x.id === e.target.dataset.id);
     if (n) libThumb(n, e.target.querySelector('img'));
   }), { root: $('#lib-body'), rootMargin: '300px' }) : null;
-  if (!shown.length) {
+  if (!shown.length && !libLoading) {
     const p = document.createElement('p');
     p.className = 'lib-empty muted';
     p.textContent = q ? 'Nichts gefunden' : inFolder ? 'Dieser Ordner ist leer – tippe auf „＋ Neu“.' : 'Noch keine Notizen – tippe auf „＋ Neu“.';
@@ -2905,7 +2915,7 @@ function renderNotesList() {
   }
   shown.forEach((n) => {
     const card = document.createElement('div');
-    card.className = 'lib-note' + (n.id === note.id ? ' current' : '') + (n.kind ? ' kind' : '');
+    card.className = 'lib-note' + (note && n.id === note.id ? ' current' : '') + (n.kind ? ' kind' : '');
     card.dataset.id = n.id;
     card.tabIndex = 0;
     const kind = libKind(n);

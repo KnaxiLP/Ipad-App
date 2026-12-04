@@ -86,9 +86,10 @@ function showView(name) {
 
 document.querySelectorAll('.nav-item').forEach((btn) =>
   btn.addEventListener('click', () => {
+    // „Notizen“ öffnet die Übersicht aller Notizen – zuerst die Übersicht, dann die Ansicht dahinter,
+    // damit nicht kurz die zuletzt offene Notiz zu sehen ist
+    if (btn.dataset.view === 'notes' && typeof showNotesList === 'function') showNotesList();
     showView(btn.dataset.view);
-    // „Notizen“ öffnet die Übersicht aller Notizen
-    if (btn.dataset.view === 'notes' && typeof showNotesList === 'function' && typeof note !== 'undefined' && note) showNotesList();
   })
 );
 // Kacheln / Zurück-Knöpfe: data-go="ansicht"
