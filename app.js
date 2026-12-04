@@ -369,9 +369,16 @@ async function buildBackupFile() {
     if (k === 'untisPass') continue;     // Untis-Passwort nie in die Sicherungsdatei
     local[k] = localStorage.getItem(k);
   }
-  let notes = await noteDb.all();
+  // Notizen MÜSSEN lesbar sein – sonst keine Sicherung (früher entstand still eine ohne Notizen)
+  let notes;
+  try { notes = await noteDb.all(); } catch (err) {
+    throw new Error('Notizen nicht lesbar (' + (err && err.message ? err.message : 'Datenbank') + ') – App schließen, neu öffnen, nochmal versuchen');
+  }
   // Seitenbilder (PDF-Seiten) liegen getrennt – für die Sicherung wieder dazupacken
   for (const n of notes) await noteDb.hydrate(n);
+  // Gegenprobe: jede Notiz mit Seitenbild muss ihr Bild enthalten
+  const missing = notes.filter((n) => (n.pages || []).some((pg) => pg && pg.bg && pg.bg.ref && !pg.bg.data)).length;
+  if (missing) throw new Error(`${missing} Notiz(en) ohne Seitenbilder lesbar – App schließen, neu öffnen, nochmal versuchen`);
   const json = JSON.stringify({ app: 'Orbit', backup: 1, date: new Date().toISOString(), local, notes },
     (k, v) => (v instanceof Uint8Array ? { __u8: bytesToB64(v) } : v));
   const d = new Date();
@@ -400,7 +407,7 @@ $('#backup-save').addEventListener('click', async () => {
     btn.classList.add('primary');
     const sz = r.file.size < 1048576 ? Math.max(1, Math.round(r.file.size / 1024)) + ' KB' : (r.file.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
     btn.textContent = `Jetzt sichern (${sz}) ›`;
-    toast(`Sicherung mit ${r.notes} Notizen bereit – nochmal tippen, dann „In Dateien sichern“`);
+    toast(`Sicherung mit ${r.notes} ${r.notes === 1 ? 'Notiz' : 'Notizen'} bereit – nochmal tippen, dann „In Dateien sichern“`);
   } catch (err) {
     backupBtnReset();
     toast('Sicherung fehlgeschlagen: ' + (err && err.message ? err.message : 'unbekannter Fehler'));
@@ -417,20 +424,23 @@ $('#backup-file').addEventListener('change', async (e) => {
     data = JSON.parse(await file.text(), (k, v) => (v && typeof v === 'object' && typeof v.__u8 === 'string' ? b64ToBytes(v.__u8) : v));
   } catch { data = null; }
   if (!data || !['Orbit', 'Lernheft'].includes(data.app) || !data.local || !Array.isArray(data.notes)) return toast('Keine gültige Orbit-Sicherung');
-  const when = data.date ? new Date(data.date).toLocaleDateString('de-DE') : '?';
-  if (!confirm(`Sicherung vom ${when} laden?\n${data.notes.length} Notizen. Deine jetzigen Daten werden dabei ersetzt.`)) return;
+  const when = data.date ? new Date(data.date).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?';
+  const cnt = (k) => { try { const v = JSON.parse(data.local[k] || 'null'); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
+  const summary = `${data.notes.length} Notizen · ${cnt('noteFolders')} Ordner · ${cnt('exams')} Schulaufgaben · ${cnt('todos')} Aufgaben · ${cnt('subjects')} Fächer · ${cnt('pyPrograms')} Python-Programme`;
+  const keep = data.notes.length ? 'Notizen aus der Sicherung werden hinzugefügt bzw. ersetzt – deine jetzigen anderen Notizen bleiben erhalten.' : 'Diese Sicherung enthält KEINE Notizen – deine jetzigen Notizen bleiben erhalten.';
+  if (!confirm(`Sicherung vom ${when} laden?\n\n${summary}\n\n${keep}\nEinstellungen, Noten, Aufgaben usw. werden durch die Sicherung ersetzt.`)) return;
   try {
     await flushAll();
     window.appRestoring = true;
-    for (const n of await noteDb.all()) await noteDb.del(n.id);
+    // vorhandene Notizen NICHT löschen – nur die aus der Sicherung hinzufügen/ersetzen
     for (const n of data.notes) await noteDb.put(n);
     const pass = localStorage.getItem('untisPass');
     localStorage.clear();
     for (const [k, v] of Object.entries(data.local)) localStorage.setItem(k, v);
     if (pass) localStorage.setItem('untisPass', pass);
-  } catch {
+  } catch (err) {
     window.appRestoring = false;
-    return toast('Laden fehlgeschlagen');
+    return toast('Laden fehlgeschlagen: ' + (err && err.message ? err.message : 'unbekannter Fehler'));
   }
   window.appRestoring = true;   // beim Neuladen nichts Altes mehr über die Sicherung schreiben
   location.reload();

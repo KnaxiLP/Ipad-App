@@ -45,11 +45,26 @@ const noteDb = {
         if (!db.objectStoreNames.contains('notes')) db.createObjectStore('notes', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs', { keyPath: 'id' });
       };
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
+      r.onsuccess = () => {
+        const db = r.result;
+        // Verbindung verloren (iPad nach dem Hintergrund) / Versionswechsel: beim nächsten Mal neu öffnen
+        db.onclose = () => { this._p = null; };
+        db.onversionchange = () => { db.close(); this._p = null; };
+        resolve(db);
+      };
+      r.onerror = () => { this._p = null; reject(r.error); };
+      r.onblocked = () => { this._p = null; reject(new Error('Datenbank ist blockiert – App einmal schließen und neu öffnen')); };
     }));
   },
+  // Safari verliert manchmal die Verbindung zur Datenbank („Connection to Indexed Database server
+  // lost“). Dann einmal neu verbinden und es nochmal versuchen – nie stillschweigend aufgeben.
   async tx(mode, fn, stores = 'notes') {
+    try { return await this._tx(mode, fn, stores); } catch (err) {
+      this._p = null;
+      return this._tx(mode, fn, stores);
+    }
+  },
+  async _tx(mode, fn, stores) {
     const db = await this.open();
     return new Promise((resolve, reject) => {
       const t = db.transaction(stores, mode);
