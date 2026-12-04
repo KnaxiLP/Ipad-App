@@ -227,6 +227,23 @@ function askSwVersion(sw) {
     sw.postMessage({ type: 'version' }, [ch.port2]);
   });
 }
+// „11.2.1-beta“ → „11.2.1 Beta“ (Vorabversion nach Semantic Versioning)
+const CHANNELS = { alpha: 'Alpha', beta: 'Beta', rc: 'Release Candidate' };
+function niceVersion(v) {
+  if (!v) return v;
+  const [num, pre] = v.split('-');
+  if (!pre) return num;
+  const [ch, n] = pre.split('.');
+  return `${num} ${CHANNELS[ch] || ch}${n ? ' ' + n : ''}`;
+}
+function showChannel(v) {
+  const pre = v && v.split('-')[1], ch = pre && pre.split('.')[0];
+  $('#channel-badge').hidden = !ch;
+  $('#channel-badge').textContent = ch ? (CHANNELS[ch] || ch) : '';
+  $('#channel-hint').hidden = !ch;
+  $('#channel-hint').textContent = ch === 'beta' ? 'Beta: Alle Funktionen sind nutzbar, es kommen aber noch neue dazu und es können Fehler auftauchen. Deine Daten bleiben bei Updates erhalten – mach trotzdem ab und zu eine Sicherung.'
+    : ch === 'alpha' ? 'Alpha: Zum Ausprobieren – Funktionen können sich noch stark ändern.' : '';
+}
 const swVersionOf = (text) => ((/APP_VERSION\s*=\s*'([^']+)'/.exec(text) || [])[1] || null);
 async function showVersion() {
   let v = null;
@@ -235,8 +252,9 @@ async function showVersion() {
     // ohne aktiven Service Worker (erster Start, Browser): Version aus der Datei lesen
     try { v = swVersionOf(await (await fetch('sw.js', { cache: 'no-store' })).text()); } catch {}
   }
-  $('#info-version').textContent = v || 'unbekannt';
+  $('#info-version').textContent = v ? niceVersion(v) : 'unbekannt';
   window.appVersion = v;
+  showChannel(v);
   return v;
 }
 // Neueste Version auf dem Server (nur zur Anzeige, ändert nichts)
@@ -246,7 +264,7 @@ async function checkLatest() {
     const latest = swVersionOf(await (await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' })).text());
     const cur = window.appVersion;
     $('#info-latest-row').hidden = !latest || latest === cur;
-    if (latest) $('#info-latest').textContent = latest + (cur && latest !== cur ? ' – Update verfügbar' : '');
+    if (latest) $('#info-latest').textContent = niceVersion(latest) + (cur && latest !== cur ? ' – Update verfügbar' : '');
     return latest;
   } catch { return null; }
 }
@@ -254,12 +272,13 @@ window.addEventListener('viewchange', (e) => { if (e.detail === 'info') showVers
 
 let swReg = null;
 if ('serviceWorker' in navigator) {
-  const hadController = !!navigator.serviceWorker.controller;
+  let controlled = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
-    if (!hadController) return showVersion();
+    // erste Installation: nur die Version anzeigen; jeder weitere Wechsel ist ein Update
+    if (!controlled) { controlled = true; return showVersion(); }
     // neue Version ist installiert, die Seite läuft noch mit der alten
     const v = await askSwVersion(navigator.serviceWorker.controller);
-    $('#update-banner-text').textContent = v ? `Version ${v} ist bereit` : 'Neue Version verfügbar';
+    $('#update-banner-text').textContent = v ? `Version ${niceVersion(v)} ist bereit` : 'Neue Version verfügbar';
     showUpdateBanner();
   });
   navigator.serviceWorker.register('sw.js')
@@ -291,7 +310,7 @@ $('#update-check').addEventListener('click', async () => {
       setTimeout(applyUpdate, 400);
       return;
     }
-    toast(`Du hast bereits die neueste Version (${(await showVersion()) || '?'})`);
+    toast(`Du hast bereits die neueste Version (${niceVersion(await showVersion()) || '?'})`);
   } catch {
     toast('Update-Suche fehlgeschlagen');
   }

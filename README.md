@@ -216,14 +216,24 @@ python3 -m http.server 8000
 
 ## Versionen
 
-Die Versionsnummer steht an genau einer Stelle: `APP_VERSION` in `sw.js`, im Format
-**Hauptversion.Funktionen.Korrekturen** (z. B. 11.1.0).
+Die Versionsnummer steht an genau einer Stelle: `APP_VERSION` in `sw.js`, nach
+[Semantic Versioning](https://semver.org/lang/de/): **MAJOR.MINOR.PATCH**, dazu optional ein
+Zusatz für Vorabversionen (z. B. `11.2.1-beta`).
+
+- **MAJOR** – etwas verträgt sich nicht mehr mit vorher (z. B. alte Daten gehen nicht mehr)
+- **MINOR** – neue Funktion, alles Alte geht weiter
+- **PATCH** – nur Fehler behoben
+- **-beta** – im Einsatz und nutzbar, aber noch in Entwicklung (in der App als „Beta“ angezeigt)
 
 ```sh
-scripts/version.sh fix       # nur Fehler behoben:  11.1.0 → 11.1.1
-scripts/version.sh feature   # neue Funktion:       11.1.3 → 11.2.0
-scripts/version.sh major     # großer Umbau:        11.2.0 → 12.0.0
+scripts/version.sh fix       # 11.2.1-beta → 11.2.2-beta
+scripts/version.sh feature   # 11.2.2-beta → 11.3.0-beta
+scripts/version.sh major     # 11.3.0-beta → 12.0.0-beta
+scripts/version.sh stable    # Zusatz entfernen: 12.0.0-beta → 12.0.0
+scripts/version.sh beta      # Zusatz setzen
 ```
+
+Bis Version 11.0 wurde einfach bei jedem Update um 0,1 hochgezählt; seit 11.1.0 gilt Semantic Versioning.
 
 Jede Version hat einen eigenen, vollständigen Speicher im Service Worker. Die App-Dateien
 kommen immer aus dem Speicher der laufenden Version – es läuft nie eine Mischung aus alten

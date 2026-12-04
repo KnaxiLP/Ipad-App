@@ -2,10 +2,11 @@
 //
 // VERSIONSNUMMER – die einzige Stelle in der ganzen App (Hauptversion.Funktionen.Korrekturen):
 //   neue Funktion → mittlere Zahl +1 (und letzte auf 0), nur Fehler behoben → letzte Zahl +1.
+//   Zusatz „-beta“: Vorabversion (Semantic Versioning) – nutzbar, aber noch in Entwicklung.
 // Jede Version hat ihren eigenen, vollständigen Speicher. Die App-Dateien kommen IMMER aus dem
 // Speicher der laufenden Version – nie gemischt alt/neu. Eine neue Version wird komplett geladen,
 // dann erscheint „Version … ist bereit“, und ein Tipp darauf startet sie.
-const APP_VERSION = '11.2.0';
+const APP_VERSION = '11.2.1-beta';
 const CACHE = 'orbit-' + APP_VERSION;
 // Python (Pyodide) separat speichern – ändert sich nie, bleibt über App-Updates erhalten
 const PY_CACHE = 'pyodide-v0.26.4';
