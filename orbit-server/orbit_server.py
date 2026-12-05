@@ -37,7 +37,15 @@ DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 ID = re.compile(r'^[A-Za-z0-9_-]{6,40}$')
 
 lock = threading.Lock()
+acc_lock = threading.Lock()
 join_tries = {}          # IP -> [Zeitpunkte] gegen Code-Raten
+
+# Konten (E-Mail + Passwort) – eigene Datei accounts.py, Daten in orbit-accounts.db
+try:
+    from accounts import Accounts, AccountError
+    ACC = Accounts(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'orbit-accounts.db'))
+except ImportError:
+    ACC = None
 
 
 def now_ms():
@@ -140,6 +148,16 @@ def purge(c):
 # ---------- Anfragen ----------
 class Handler(BaseHTTPRequestHandler):
     server_version = 'Orbit'
+    timeout = 30            # langsame/hängende Verbindungen nicht ewig offen halten
+
+    def client_ip(self):
+        # Nur wenn die Anfrage vom eigenen Tunnel auf diesem Rechner kommt (Tailscale/Cloudflare),
+        # zählt die weitergereichte Adresse – sonst könnte jeder sie fälschen und Sperren umgehen.
+        peer = self.client_address[0]
+        if peer in ('127.0.0.1', '::1'):
+            fwd = (self.headers.get('X-Forwarded-For') or '').split(',')[-1].strip()
+            return fwd or peer
+        return peer
 
     def log_message(self, fmt, *args):   # keine Zugangsdaten ins Log
         pass
@@ -150,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Vary', 'Origin')
             self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-            self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Orbit-Member, X-Orbit-Token')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Orbit-Member, X-Orbit-Token, Authorization')
             self.send_header('Access-Control-Max-Age', '86400')
 
     def reply(self, status, obj):
@@ -201,6 +219,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not parts or parts[0] != 'api':
                 raise ApiError(404, 'Nicht gefunden')
+            if len(parts) >= 2 and parts[1] == 'account':
+                if not ACC:
+                    raise ApiError(501, 'Konten sind auf diesem Server nicht eingerichtet')
+                auth = self.headers.get('Authorization') or ''
+                token = auth[7:].strip() if auth.lower().startswith('bearer ') else ''
+                try:
+                    with acc_lock:
+                        status, out = ACC.route(method, parts[2:], lambda: self.body(), token, self.client_ip())
+                except AccountError as e:
+                    raise ApiError(e.status, e.msg)
+                return self.reply(status, out)
             with lock:
                 status, out, changed = self.route(method, parts[1:], parse_qs(url.query))
                 if changed:
@@ -233,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
         # POST /api/join  – mit Code beitreten
         if p == ['join'] and method == 'POST':
             # letzter Eintrag = vom eigenen Proxy gesetzt; den ersten könnte jeder selbst mitschicken (Sperre umgehen)
-            ip = self.headers.get('X-Forwarded-For', self.client_address[0]).split(',')[-1].strip()
+            ip = self.client_ip()
             for k in [k for k, v in join_tries.items() if not v or v[-1] < time.time() - 60]:
                 del join_tries[k]          # alte Einträge wegräumen, sonst wächst die Liste ewig
             t = [x for x in join_tries.get(ip, []) if x > time.time() - 60]
@@ -432,4 +461,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     print(f'Orbit-Server läuft auf Port {PORT} · Daten: {DATA} · erlaubt: {", ".join(ORIGINS)}')
+    print('Konten:', 'aus (accounts.py fehlt)' if not ACC else ('an, Mailversand ' + ('bereit' if ACC.mail.ready else 'NICHT eingerichtet (orbit-mail.conf)')))
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()

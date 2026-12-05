@@ -220,3 +220,33 @@ Mit `--serve` zeigt das Skript eine Adresse (`http://…:8765/…`). Die in **Sa
 Es werden nur Notizen hinzugefügt – Einstellungen und vorhandene Notizen bleiben. Danach Strg+C.
 Liegt die Datendatei woanders (ORBIT_DATA), den Pfad mit `--data /pfad/orbit-data.json` angeben.
 
+## Konten: Mailversand einrichten (für E-Mail-Bestätigung und „Passwort vergessen“)
+
+Der Server verschickt 6-stellige Codes über ein Postfach deiner Domain (z. B. bei Strato
+`noreply@knaxi.eu`). Im Server-Ordner die Datei `orbit-mail.conf` anlegen:
+
+```bash
+cd ~/orbit
+nano orbit-mail.conf
+```
+
+```ini
+ORBIT_SMTP_HOST=smtp.strato.de
+ORBIT_SMTP_PORT=465
+ORBIT_SMTP_USER=noreply@knaxi.eu
+ORBIT_SMTP_PASS=DAS-POSTFACH-PASSWORT
+ORBIT_MAIL_FROM=Orbit <noreply@knaxi.eu>
+```
+
+Dann nur für dich lesbar machen und den Server neu starten:
+
+```bash
+chmod 600 orbit-mail.conf
+sudo systemctl restart orbit
+journalctl -u orbit -n 5      # sollte „Konten: an, Mailversand bereit“ zeigen
+```
+
+Das Passwort gehört **nur** in diese Datei auf dem Pi – nie ins Repo, nie in einen Chat.
+Die Konten liegen in `orbit-accounts.db` (SQLite) neben `orbit-data.json`; täglich wird eine Kopie
+nach `backups/` gelegt (die letzten 14 bleiben).
+
