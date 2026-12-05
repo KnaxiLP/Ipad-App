@@ -21,12 +21,12 @@ else
 fi
 
 echo "== 2/3 Neueste Dateien holen"
-for f in orbit_server.py accounts.py wiederherstellen.py update.sh; do
+for f in orbit_server.py accounts.py cloud.py wiederherstellen.py update.sh; do
   curl -fsSL "$RAW/$f" -o "$f.neu"
   mv "$f.neu" "$f"
   echo "   $f"
 done
-python3 -m py_compile orbit_server.py accounts.py   # bricht ab, falls eine Datei kaputt angekommen ist
+python3 -m py_compile orbit_server.py accounts.py cloud.py   # bricht ab, falls eine Datei kaputt angekommen ist
 
 echo "== 3/3 Neu starten (fragt evtl. nach deinem Passwort)"
 sudo systemctl restart orbit

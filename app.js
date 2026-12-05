@@ -366,7 +366,8 @@ async function buildBackupFile() {
   const local = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k === 'untisPass' || k === 'accountToken') continue;     // Untis-Passwort und Konto-Anmeldung nie in die Sicherungsdatei
+    // Untis-Passwort, Konto-Anmeldung und Cloud-Schlüssel nie in die Sicherungsdatei
+    if (['untisPass', 'accountToken', 'cloudKey', 'cloudState', 'cloudCache'].includes(k)) continue;
     local[k] = localStorage.getItem(k);
   }
   // Notizen MÜSSEN lesbar sein – sonst keine Sicherung (früher entstand still eine ohne Notizen)
@@ -451,8 +452,11 @@ $('#backup-file').addEventListener('change', async (e) => {
     // vorhandene Notizen NICHT löschen – nur die aus der Sicherung hinzufügen/ersetzen
     for (const n of data.notes) await noteDb.put(n);
     const pass = localStorage.getItem('untisPass'), accTok = localStorage.getItem('accountToken'), acc = localStorage.getItem('account');
+    const dev = {};      // Cloud-Einstellungen gehören zu diesem Gerät
+    ['cloudKey', 'cloudState', 'cloudCache'].forEach((k) => { const v = localStorage.getItem(k); if (v !== null) dev[k] = v; });
     localStorage.clear();
-    for (const [k, v] of Object.entries(data.local)) if (k !== 'accountToken') localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(data.local)) if (!['accountToken', 'cloudKey', 'cloudState', 'cloudCache'].includes(k)) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(dev)) localStorage.setItem(k, v);
     if (pass) localStorage.setItem('untisPass', pass);
     // Anmeldung am Konto bleibt die dieses Geräts
     if (accTok) { localStorage.setItem('accountToken', accTok); if (acc) localStorage.setItem('account', acc); } else localStorage.removeItem('account');

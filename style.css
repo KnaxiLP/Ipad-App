@@ -1516,3 +1516,18 @@ body.drop-hint[data-view="notes"] .pages::after {
 .acc-devices li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
 #acc-dialog a { color: var(--accent); }
 .btn.danger { background: var(--danger); color: #fff; }
+
+/* ---------- Cloud-Sicherung ---------- */
+#cloud-dialog { width: min(500px, calc(100% - 32px)); }
+#cloud-dialog h3 { margin-bottom: 12px; }
+#cloud-dialog p { line-height: 1.45; }
+#cloud-dialog a { color: var(--accent); }
+.cloud-code { font: 600 22px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-align: center; padding: 14px 10px; margin: 12px 0; border: 1px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); -webkit-user-select: all; user-select: all; word-break: break-all; }
+.cloud-code-in { font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important; text-transform: uppercase; letter-spacing: .05em; }
+.cloud-ack { margin: 14px 0 4px; line-height: 1.4; }
+.cloud-choose { flex-wrap: wrap; }
+.cloud-versions { list-style: none; padding: 0; margin: 6px 0; max-height: min(55vh, 460px); overflow-y: auto; }
+.cloud-versions li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.cloud-versions li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cloud-tag { font-size: 11px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+#cloud-status { max-width: 60%; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

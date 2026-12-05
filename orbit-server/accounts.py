@@ -169,6 +169,7 @@ class Accounts:
             CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user);
         ''')
         self.mail = Mailer()
+        self.on_delete = None   # wird vom Server gesetzt (Cloud-Daten mitlöschen)
         self.hits = {}          # Begrenzungen: Schlüssel → [Zeitpunkte]
         self.path = path
         threading.Thread(target=self._daily_backup, daemon=True).start()
@@ -353,6 +354,17 @@ class Accounts:
             raise AccountError(403, 'Passwort falsch')
         self.db.execute('DELETE FROM sessions WHERE user=?', (user['id'],))
         self.db.execute('DELETE FROM users WHERE id=?', (user['id'],))
+        if self.on_delete:
+            self.on_delete(user['id'])
+        return {'ok': True}
+
+    def check(self, user, b):
+        # nur prüfen, ob das Passwort stimmt (z. B. bevor die Cloud-Schlüssel neu verpackt werden)
+        self.blocked('login_acc', user['id'])
+        row = self.db.execute('SELECT pw FROM users WHERE id=?', (user['id'],)).fetchone()
+        if not check_pw(b.get('password') if isinstance(b.get('password'), str) else '', row[0]):
+            self.limit('login_acc', user['id'])
+            raise AccountError(403, 'Passwort falsch')
         return {'ok': True}
 
     def sessions(self, user):
@@ -385,6 +397,8 @@ class Accounts:
             return 200, self.change_password(user, body())
         if method == 'GET' and p == ['sessions']:
             return 200, self.sessions(user)
+        if method == 'POST' and p == ['check']:
+            return 200, self.check(user, body())
         if method == 'POST' and p == ['delete']:
             return 200, self.delete(user, body())
         raise AccountError(404, 'Nicht gefunden')

@@ -53,6 +53,15 @@ try:
     ACC = Accounts(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'orbit-accounts.db'))
 except ImportError:
     ACC = None
+# Cloud-Sicherung (cloud.py) – nur zusammen mit Konten
+try:
+    from cloud import Cloud, CloudError
+    CLOUD = Cloud(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'orbit-accounts.db'),
+                  os.path.join(os.path.dirname(os.path.abspath(DATA)), 'cloud')) if ACC else None
+    if CLOUD:
+        ACC.on_delete = CLOUD.delete_user
+except ImportError:
+    CLOUD = None
 
 
 def now_ms():
@@ -190,6 +199,45 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def reply_bytes(self, status, data):
+        self.send_response(status)
+        self.cors()
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def raw_len(self):
+        try:
+            return int(self.headers['Content-Length']) if self.headers.get('Content-Length') else None
+        except ValueError:
+            raise ApiError(400, 'Content-Length ungültig')
+
+    def read_raw(self, limit):
+        # Rohdaten lesen – mit Content-Length oder stückweise (chunked, falls ein Tunnel so weiterreicht)
+        n = self.raw_len()
+        if n is not None:
+            if n > limit:
+                raise ApiError(413, 'Zu groß')
+            return self.rfile.read(n)
+        if 'chunked' not in (self.headers.get('Transfer-Encoding') or '').lower():
+            return b''
+        out = bytearray()
+        while True:
+            line = self.rfile.readline(100)
+            try:
+                size = int(line.split(b';')[0].strip(), 16)
+            except ValueError:
+                raise ApiError(400, 'Ungültige Übertragung')
+            if size == 0:
+                self.rfile.readline(100)
+                return bytes(out)
+            if len(out) + size > limit:
+                raise ApiError(413, 'Zu groß')
+            out += self.rfile.read(size)
+            self.rfile.readline(100)
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.cors()
@@ -240,6 +288,20 @@ class Handler(BaseHTTPRequestHandler):
                 except AccountError as e:
                     raise ApiError(e.status, e.msg)
                 return self.reply(status, out)
+            if len(parts) >= 2 and parts[1] == 'cloud':
+                if not CLOUD:
+                    raise ApiError(501, 'Cloud-Sicherung ist auf diesem Server nicht eingerichtet')
+                auth = self.headers.get('Authorization') or ''
+                token = auth[7:].strip() if auth.lower().startswith('bearer ') else ''
+                try:
+                    with acc_lock:
+                        user = ACC.user_of(token)
+                    status, out = CLOUD.route(method, parts[2:], user, lambda limit: self.body(limit), self.raw_len(), self.read_raw)
+                except AccountError as e:
+                    raise ApiError(e.status, e.msg)
+                except CloudError as e:
+                    return self.reply(e.status, {'error': e.msg, **e.extra})
+                return self.reply_bytes(status, out) if isinstance(out, bytes) else self.reply(status, out)
             with lock:
                 status, out, changed = self.route(method, parts[1:], parse_qs(url.query))
                 if changed:
@@ -472,4 +534,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     print(f'Orbit-Server läuft auf Port {PORT} · Daten: {DATA} · erlaubt: {", ".join(ORIGINS)}')
     print('Konten:', 'aus (accounts.py fehlt)' if not ACC else ('an, Mailversand ' + ('bereit' if ACC.mail.ready else 'NICHT eingerichtet (orbit-mail.conf)')))
+    print('Cloud-Sicherung:', 'an' if CLOUD else 'aus (cloud.py fehlt)')
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()

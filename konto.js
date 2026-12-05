@@ -36,6 +36,27 @@ async function accApi(method, path, body) {
   if (!res.ok) throw new AccError(data.error || (res.status === 501 ? 'Der Server kennt noch keine Konten (Update nötig)' : `Fehler ${res.status}`), res.status);
   return data;
 }
+// Das echte Passwort verlässt das Gerät nie: Der Server bekommt nur einen daraus abgeleiteten Wert.
+// So kann auch der Server-Betreiber den Schlüssel der Ende-zu-Ende-Cloud nicht aus dem Passwort
+// berechnen (der wird getrennt, mit eigenem Salz, ebenfalls nur auf dem Gerät abgeleitet).
+const accTE = new TextEncoder();
+async function accHash(pw, email) {
+  if (!window.crypto || !crypto.subtle) throw new AccError('Nur über eine sichere Verbindung (https) möglich', 0);
+  const base = await crypto.subtle.importKey('raw', accTE.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: accTE.encode('orbit-login:' + String(email || '').trim().toLowerCase()), iterations: 200000 }, base, 256);
+  return 'h1$' + [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// Konten aus 11.4.0 kennen noch das echte Passwort: dann einmal damit versuchen und gleich umstellen
+async function accWithPw(pw, email, fn, migrate = true) {
+  const h = await accHash(pw, email);
+  try { return await fn(h); } catch (err) {
+    if (err.status !== 403) throw err;
+    let r;
+    try { r = await fn(pw); } catch { throw err; }
+    if (migrate) await accApi('POST', '/password', { old: pw, new: h }).catch(() => {});
+    return r;
+  }
+}
 function accSignedIn(r) {
   store.set('accountToken', r.token);
   account = r.user;
@@ -52,9 +73,10 @@ function accSignedOut() {
 function renderAccount() {
   const box = $('#account-settings');
   if (!box) return;
+  if (typeof renderCloud === 'function') setTimeout(renderCloud, 0);
   if (!account || !accToken()) {
     box.innerHTML = '<h3 class="set-title">Orbit-Konto</h3><div class="card acc-card">' +
-      '<p><b>Mit einem Konto</b> kannst du dich auf jedem Gerät anmelden. Bald kommt damit auch die <b>Cloud-Sicherung</b> deiner Notizen auf deinen Orbit-Server.</p>' +
+      '<p><b>Mit einem Konto</b> kannst du dich auf jedem Gerät anmelden. Damit sicherst du deine Notizen auch in der <b>Cloud</b> auf deinem Orbit-Server – mit Versionen zum Zurückholen.</p>' +
       '<div class="acc-actions"><button type="button" class="btn primary" data-acc="register">Konto erstellen</button><button type="button" class="btn" data-acc="login">Anmelden</button></div></div>';
     return;
   }
@@ -94,18 +116,18 @@ function accDialog(mode) {
     register: '<h3>Konto erstellen</h3>' + email +
       '<label class="acc-f"><span>Name</span><input name="name" maxlength="40" autocomplete="given-name" placeholder="Vorname"></label>' +
       pw('password', 'Passwort (mind. 8 Zeichen)', 'new-password') +
-      '<fieldset class="acc-e2e"><legend>Deine Notizen in der Cloud (kommt bald)</legend>' +
+      '<fieldset class="acc-e2e"><legend>Deine Notizen in der Cloud</legend>' +
       '<label><input type="radio" name="e2e" value="1" checked> <b>🔒 Ende-zu-Ende verschlüsselt</b><span>Nur du kannst deine Notizen lesen – auch der Server-Betreiber nicht. Passwort vergessen und kein Gerät mehr angemeldet? Dann brauchst du deinen Wiederherstellungs-Code.</span></label>' +
       '<label><input type="radio" name="e2e" value="0"> <b>Normal</b><span>Passwort vergessen? Per E-Mail zurücksetzen, und alles ist wieder da. Der Server-Betreiber könnte die Daten aber theoretisch lesen.</span></label></fieldset>' +
-      '<p class="muted small-text">Gespeichert werden nur deine E-Mail, dein Name und dein Passwort (geschützt). Du kannst das Konto jederzeit löschen.</p>' + foot('Code schicken'),
+      '<p class="muted small-text">Gespeichert werden deine E-Mail, dein Name und ein Prüfwert deines Passworts – das Passwort selbst verlässt dein Gerät nie. Du kannst das Konto jederzeit löschen.</p>' + foot('Code schicken'),
     verify: `<h3>E-Mail bestätigen</h3><p>Wir haben einen 6-stelligen Code an <b>${untisEsc(accEmail)}</b> geschickt. Schau auch im Spam-Ordner nach.</p>${code}` +
       foot('Bestätigen', '<button type="button" class="btn small link" data-accresend>Neuen Code schicken</button>'),
     forgot: `<h3>Passwort vergessen</h3><p class="muted small-text">Wir schicken dir einen Code an deine E-Mail.</p>${email}` + foot('Code schicken'),
     reset: `<h3>Neues Passwort</h3><p>Code an <b>${untisEsc(accEmail)}</b> geschickt.</p>${code}${pw('password', 'Neues Passwort (mind. 8 Zeichen)', 'new-password')}` +
-      (account && account.e2e ? '' : '') + foot('Speichern'),
+      '<p class="muted small-text">Bei Ende-zu-Ende-Verschlüsselung: Auf Geräten, auf denen die Cloud schon eingerichtet ist, bleibt alles lesbar. Auf neuen Geräten brauchst du dann deinen Wiederherstellungs-Code.</p>' + foot('Speichern'),
     password: `<h3>Passwort ändern</h3>${pw('old', 'Altes Passwort', 'current-password')}${pw('new', 'Neues Passwort (mind. 8 Zeichen)', 'new-password')}` + foot('Ändern'),
     rename: `<h3>Name</h3><label class="acc-f"><span>Name</span><input name="name" maxlength="40" value="${untisEsc((account && account.name) || '')}"></label>` + foot('Speichern'),
-    delete: '<h3>Konto löschen?</h3><p>Dein Konto wird auf dem Server <b>endgültig gelöscht</b> und alle Geräte werden abgemeldet. Die Notizen auf diesem Gerät bleiben.</p>' +
+    delete: '<h3>Konto löschen?</h3><p>Dein Konto wird auf dem Server <b>endgültig gelöscht</b> und alle Geräte werden abgemeldet. <b>Deine Cloud-Sicherung wird mitgelöscht.</b> Die Notizen auf diesem Gerät bleiben.</p>' +
       pw('password', 'Zur Sicherheit: dein Passwort', 'current-password') + foot('Endgültig löschen'),
     devices: '<h3>Angemeldete Geräte</h3><ul class="acc-devices"><li class="muted">Lädt …</li></ul><div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn primary" data-accclose>Fertig</button></div>'
   };
@@ -136,15 +158,16 @@ async function accSubmit(mode) {
   try {
     if (mode === 'login') {
       try {
-        accSignedIn(await accApi('POST', '/login', { email: accEmail, password: v('password'), device: accDevice() }));
+        await accWithPw(v('password'), accEmail, async (s) => accSignedIn(await accApi('POST', '/login', { email: accEmail, password: s, device: accDevice() })));
       } catch (err) {
         if (err.status === 409) { accDialog('verify'); return toast(err.message); }
         throw err;
       }
+      if (typeof cloudAfterLogin === 'function') await cloudAfterLogin(v('password')).catch(() => {});
       accDlg.close();
       toast(`Angemeldet als ${account.email}`);
     } else if (mode === 'register') {
-      await accApi('POST', '/register', { email: accEmail, password: v('password'), name: v('name').trim() || (orbitMe && orbitMe.name) || '', e2e: v('e2e') === '1' });
+      await accApi('POST', '/register', { email: accEmail, password: await accHash(v('password'), accEmail), name: v('name').trim() || (orbitMe && orbitMe.name) || '', e2e: v('e2e') === '1' });
       accDialog('verify');
     } else if (mode === 'verify') {
       accSignedIn(await accApi('POST', '/verify', { email: accEmail, code: v('code'), device: accDevice() }));
@@ -154,11 +177,14 @@ async function accSubmit(mode) {
       await accApi('POST', '/reset', { email: accEmail });
       accDialog('reset');
     } else if (mode === 'reset') {
-      accSignedIn(await accApi('POST', '/reset/confirm', { email: accEmail, code: v('code'), password: v('password'), device: accDevice() }));
+      accSignedIn(await accApi('POST', '/reset/confirm', { email: accEmail, code: v('code'), password: await accHash(v('password'), accEmail), device: accDevice() }));
+      if (typeof cloudAfterPassword === 'function') await cloudAfterPassword(v('password')).catch(() => {});
       accDlg.close();
       toast('Neues Passwort gespeichert – andere Geräte wurden abgemeldet');
     } else if (mode === 'password') {
-      await accApi('POST', '/password', { old: v('old'), new: v('new') });
+      const nh = await accHash(v('new'), account.email);
+      await accWithPw(v('old'), account.email, (s) => accApi('POST', '/password', { old: s, new: nh }), false);
+      if (typeof cloudAfterPassword === 'function') await cloudAfterPassword(v('new')).catch(() => {});
       accDlg.close();
       toast('Passwort geändert');
     } else if (mode === 'rename') {
@@ -167,9 +193,10 @@ async function accSubmit(mode) {
       renderAccount();
       accDlg.close();
     } else if (mode === 'delete') {
-      await accApi('POST', '/delete', { password: v('password') });
+      await accWithPw(v('password'), account.email, (s) => accApi('POST', '/delete', { password: s }), false);
       accDlg.close();
       accSignedOut();
+      if (typeof cloudForget === 'function') cloudForget();
       toast('Konto gelöscht');
     }
   } catch (err) {
@@ -197,6 +224,7 @@ document.addEventListener('click', async (e) => {
     if (!confirm('Auf diesem Gerät abmelden?')) return;
     await accApi('POST', '/logout').catch(() => {});
     accSignedOut();
+    if (typeof cloudForget === 'function') cloudForget();     // beim Abmelden: Cloud-Schlüssel nicht auf dem Gerät lassen
     return toast('Abgemeldet');
   }
   if (a === 'login' || a === 'register') accEmail = (account && account.email) || accEmail;

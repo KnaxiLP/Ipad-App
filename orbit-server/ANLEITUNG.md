@@ -250,3 +250,19 @@ Das Passwort gehört **nur** in diese Datei auf dem Pi – nie ins Repo, nie in 
 Die Konten liegen in `orbit-accounts.db` (SQLite) neben `orbit-data.json`; täglich wird eine Kopie
 nach `backups/` gelegt (die letzten 14 bleiben).
 
+
+## Cloud-Sicherung (cloud.py)
+
+Wer ein Orbit-Konto hat, kann in der App unter Einstellungen → Cloud-Sicherung seine Notizen,
+Seitenbilder und Einstellungen auf diesem Server sichern – mit Versionen zum Zurückholen.
+
+- Die Daten liegen im Ordner `cloud/` neben `orbit-data.json`, das Verzeichnis dazu in
+  `orbit-accounts.db` (wird täglich nach `backups/` kopiert; der Ordner `cloud/` selbst nicht).
+- Bei **Ende-zu-Ende**-Konten ist alles auf dem Gerät verschlüsselt. Der Server sieht nur
+  Kennungen, Größen, Zeiten und die Zahl der Notizen – keine Titel, keine Inhalte. Auch das
+  Passwort selbst bekommt der Server nie, nur einen daraus abgeleiteten Prüfwert.
+- Speicher je Konto: 2048 MB. Ändern mit `Environment=ORBIT_CLOUD_QUOTA_MB=…` in der systemd-Unit.
+  Ist die Platte fast voll (unter 5 GB frei), nimmt der Server nichts mehr an.
+- Alte Versionen werden automatisch ausgedünnt (die letzten 10, dann je Tag/Woche/Monat eine).
+- Wird ein Konto gelöscht, wird seine Cloud-Sicherung mitgelöscht.
+- Beim Start steht im Log: `Cloud-Sicherung: an`.
