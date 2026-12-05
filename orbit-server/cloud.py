@@ -44,6 +44,8 @@ def now():
 class Cloud:
     def __init__(self, db_path, root):
         self.root = root
+        os.makedirs(root, mode=0o700, exist_ok=True)
+        os.chmod(root, 0o700)          # nur der Orbit-Dienst darf hineinschauen
         self.lock = threading.Lock()
         self.hits = {}
         self.db = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None, timeout=15)
