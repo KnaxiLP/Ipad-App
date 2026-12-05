@@ -5,3 +5,5 @@ untis_config.json
 orbit-data.json
 orbit-data.json.tmp
 orbit-server/backups/
+__pycache__/
+*.pyc
