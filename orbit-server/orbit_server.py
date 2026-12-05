@@ -15,9 +15,16 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import threading
 import time
 from datetime import date
+
+# Ausgaben sofort ins Log (systemd/journalctl), nicht erst gepuffert
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except AttributeError:
+    pass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -155,6 +162,9 @@ class Handler(BaseHTTPRequestHandler):
         # zählt die weitergereichte Adresse – sonst könnte jeder sie fälschen und Sperren umgehen.
         peer = self.client_address[0]
         if peer in ('127.0.0.1', '::1'):
+            cf = (self.headers.get('CF-Connecting-IP') or '').strip()     # Cloudflare-Tunnel: echte Besucher-IP
+            if cf:
+                return cf
             fwd = (self.headers.get('X-Forwarded-For') or '').split(',')[-1].strip()
             return fwd or peer
         return peer
