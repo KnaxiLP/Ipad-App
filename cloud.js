@@ -290,6 +290,8 @@ async function cloudRestore(snap) {
     for (const n of notes) if (n && n.id) await noteDb.tx('readwrite', (s) => s.put(n));
     const keep = {};
     CLOUD_DEVICE_KEYS.forEach((k) => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+    // Klassen-Kennung des Kontos behalten (eine alte Version könnte noch die frühere Geräte-Kennung enthalten)
+    if (store.get('orbitLinked', '') === account.id) ['orbitMe', 'orbitLinked'].forEach((k) => { keep[k] = localStorage.getItem(k); });
     localStorage.clear();
     for (const [k, v] of Object.entries(local)) if (!CLOUD_SKIP.has(k) && typeof v === 'string') localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(keep)) localStorage.setItem(k, v);

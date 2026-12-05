@@ -86,8 +86,53 @@ async function orbitFlush() {
   }
 }
 
+// ---- Klassen am Konto ----
+// Angemeldet hat jedes Gerät dieselbe Klassen-Kennung wie das Konto. Beim ersten Anmelden auf einem
+// Gerät überträgt der Server dessen bisherige Klassen, Einträge und Diagramme auf das Konto.
+let orbitLinking = false;
+async function orbitLinkAccount(fromSync = false) {
+  if (!orbitReady() || typeof account === 'undefined' || !account || !accToken() || orbitLinking) return;
+  orbitLinking = true;
+  try {
+    const linked = store.get('orbitLinked', '');
+    if (linked && linked !== account.id) {
+      // Kennung gehört einem anderen Konto (anderes Konto auf diesem Gerät) → frisch anfangen
+      for (const c of orbitClasses.slice()) orbitDropClass(c);
+      orbitMe = { id: 'm' + orbitRand(15), token: orbitRand(32), name: '' };
+      store.set('orbitMe', orbitMe);
+      store.set('orbitLinked', '');
+    }
+    let r = store.get('orbitLinked', '') === account.id ? await accApi('GET', '/member') : null;
+    if (!r || !r.member) r = await accApi('POST', '/member', { member: { id: orbitMe.id, token: orbitMe.token } });
+    if (r.member.id !== orbitMe.id) {
+      const old = orbitMe.id;
+      orbitMe = { id: r.member.id, token: r.member.token, name: orbitMe.name || account.name || '' };
+      // eigene geteilte Einträge gehören jetzt der Konto-Kennung
+      for (const it of [...todos, ...exams]) if (it.shared && it.shared.author === old) it.shared.author = orbitMe.id;
+      saveTodos();
+      saveExams();
+    }
+    if (!orbitMe.name && account.name) orbitMe.name = account.name;
+    store.set('orbitMe', orbitMe);
+    store.set('orbitLinked', account.id);
+    const added = r.classes.filter((c) => !orbitClass(c.id));
+    added.forEach((c) => orbitClasses.push({ ...c, since: 0 }));
+    orbitSave();
+    if (added.length) {
+      if (!fromSync) toast(added.length === 1 ? `Klasse „${added[0].name}“ aus deinem Konto geholt` : `${added.length} Klassen aus deinem Konto geholt`);
+      orbitRefreshViews();
+      if (!fromSync) orbitSync(true);
+    }
+  } catch (err) {
+    // alter Server ohne Konto-Klassen oder offline: Klassen laufen einfach wie bisher übers Gerät
+  } finally {
+    orbitLinking = false;
+  }
+}
+
 async function orbitSync(quiet) {
   if (orbitBusy) { orbitAgain = true; return; }
+  if (orbitReady()) await orbitLinkAccount(true);
   if (!orbitReady() || !orbitClasses.length) return;
   orbitBusy = true;
   orbitStatus = 'Abgleich …';
@@ -188,6 +233,7 @@ function orbitAskName() {
   return true;
 }
 
+const orbitCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function renderOrbit() {
   const box = $('#orbit-body');
   if (!box) return;
@@ -198,12 +244,15 @@ function renderOrbit() {
     return;
   }
   let html = '';
+  const acc = typeof account !== 'undefined' && account && accToken();
+  if (acc && store.get('orbitLinked', '') === account.id) html += `<p class="muted small-text orbit-acc">👤 Mit deinem Konto verbunden (${untisEsc(account.email)}) – deine Klassen sind auf jedem Gerät da, auf dem du angemeldet bist.</p>`;
+  else if (!acc && orbitClasses.length) html += '<p class="muted small-text orbit-acc">Tipp: Melde dich in den Einstellungen mit deinem Orbit-Konto an – dann sind deine Klassen auf allen Geräten da.</p>';
   for (const c of orbitClasses) {
     const owner = c.role === 'owner';
     html += `<div class="card orbit-class" data-c="${c.id}"><div class="orbit-head"><h3>${untisEsc(c.name)}</h3>${owner ? '<span class="orbit-badge">Ersteller</span>' : ''}</div>` +
       `<div class="orbit-code"><span class="muted small-text">Beitritts-Code</span><b>${untisEsc(c.code)}</b>` +
       '<button type="button" class="btn small" data-a="share">Einladen</button><button type="button" class="btn small" data-a="link">Link kopieren</button>' + (owner ? '<button type="button" class="btn small link" data-a="code">Neuer Code</button>' : '') + '</div>' +
-      `<p class="muted small-text">${(c.members || []).length} ${(c.members || []).length === 1 ? 'Mitglied' : 'Mitglieder'} · ${todos.filter((t) => t.shared && t.shared.cls === c.id).length} Hausaufgaben · ${exams.filter((x) => x.shared && x.shared.cls === c.id).length} Schulaufgaben</p>` +
+      `<p class="muted small-text">${(c.members || []).length} ${(c.members || []).length === 1 ? 'Mitglied' : 'Mitglieder'} · ${orbitCount(todos.filter((t) => t.shared && t.shared.cls === c.id).length, 'Hausaufgabe', 'Hausaufgaben')} · ${orbitCount(exams.filter((x) => x.shared && x.shared.cls === c.id).length, 'Schulaufgabe', 'Schulaufgaben')}</p>` +
       '<ul class="orbit-members">' + (c.members || []).map((m) => `<li><span>${untisEsc(m.name)}${m.id === orbitMe.id ? ' (du)' : ''}</span>${m.role === 'owner' ? '<span class="muted small-text">Ersteller</span>' : owner ? `<button type="button" class="btn small link" data-kick="${m.id}">Entfernen</button>` : ''}</li>`).join('') + '</ul>' +
       `<div class="orbit-actions">${owner ? '<button type="button" class="btn small" data-a="rename">Umbenennen</button>' : ''}<button type="button" class="btn small danger-text" data-a="leave">Verlassen</button></div></div>`;
   }

@@ -62,6 +62,7 @@ function accSignedIn(r) {
   account = r.user;
   store.set('account', account);
   renderAccount();
+  if (typeof orbitLinkAccount === 'function') orbitLinkAccount();      // Klassen am Konto
 }
 function accSignedOut() {
   try { localStorage.removeItem('accountToken'); localStorage.removeItem('account'); } catch {}
@@ -197,6 +198,7 @@ async function accSubmit(mode) {
       accDlg.close();
       accSignedOut();
       if (typeof cloudForget === 'function') cloudForget();
+      store.set('orbitLinked', '');        // Klassen bleiben auf dem Gerät (Kennung gehört jetzt nur noch dem Gerät)
       toast('Konto gelöscht');
     }
   } catch (err) {

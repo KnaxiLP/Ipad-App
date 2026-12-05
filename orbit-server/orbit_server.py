@@ -277,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not parts or parts[0] != 'api':
                 raise ApiError(404, 'Nicht gefunden')
+            if parts[1:3] == ['account', 'member']:
+                return self.account_member(method)
             if len(parts) >= 2 and parts[1] == 'account':
                 if not ACC:
                     raise ApiError(501, 'Konten sind auf diesem Server nicht eingerichtet')
@@ -312,6 +314,76 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:      # noqa: BLE001 – Server soll weiterlaufen
             print('Fehler:', repr(e))
             self.reply(500, {'error': 'Serverfehler'})
+
+    # ---------- Klassen am Konto ----------
+    # Jedes Konto hat EINE Klassen-Kennung (wie sonst ein Gerät). Meldet man sich auf einem Gerät an,
+    # das schon eigene Klassen/Einträge/Diagramme hat, wird alles auf die Konto-Kennung übertragen.
+    def account_member(self, method):
+        if not ACC:
+            raise ApiError(501, 'Konten sind auf diesem Server nicht eingerichtet')
+        auth = self.headers.get('Authorization') or ''
+        token = auth[7:].strip() if auth.lower().startswith('bearer ') else ''
+        b = self.body() if method == 'POST' else {}
+        with acc_lock:
+            try:
+                user = ACC.user_of(token)
+            except AccountError as e:
+                raise ApiError(e.status, e.msg)
+            acc = ACC.get_member(user['id'])
+            with lock:
+                if method == 'GET':
+                    out = acc
+                    merged = 0
+                elif method == 'POST':
+                    mid, mtoken, _name = member_in({'member': {**(b.get('member') or {}), 'name': 'x'}})
+                    # gehört die Kennung wirklich diesem Gerät? (überall, wo sie vorkommt, muss der Schlüssel passen)
+                    for c in db['classes'].values():
+                        m = c['members'].get(mid)
+                        if m and not secrets.compare_digest(m['token'], sha(mtoken)):
+                            raise ApiError(403, 'Gerätekennung passt nicht')
+                    for d in db['docs'].values():
+                        if d.get('owner') == mid and not secrets.compare_digest(d['ownerToken'], sha(mtoken)):
+                            raise ApiError(403, 'Gerätekennung passt nicht')
+                    merged = 0
+                    if not acc:
+                        ACC.set_member(user['id'], mid, mtoken)
+                        out = {'id': mid, 'token': mtoken}
+                    else:
+                        out = acc
+                        if acc['id'] != mid:
+                            merged = self.merge_member(mid, acc['id'], acc['token'])
+                            if merged:
+                                save(db)
+                else:
+                    raise ApiError(404, 'Nicht gefunden')
+                classes = [public_class(c, out['id']) for c in db['classes'].values() if out and out['id'] in c['members']]
+        self.reply(200, {'member': out, 'classes': classes, 'merged': merged})
+
+    @staticmethod
+    def merge_member(old, new, new_token):
+        """Mitgliedschaften, Einträge und Diagramme von Kennung old auf new übertragen. Gibt die Zahl der Änderungen zurück."""
+        n = 0
+        for c in db['classes'].values():
+            om = c['members'].pop(old, None)
+            if om:
+                nm = c['members'].get(new)
+                if nm:
+                    if om['role'] == 'owner':
+                        nm['role'] = 'owner'
+                else:
+                    c['members'][new] = {**om, 'token': sha(new_token)}
+                n += 1
+            for kind in KINDS:
+                for it in c[kind].values():
+                    if it.get('author') == old:
+                        it['author'] = new
+                        n += 1
+        for d in db['docs'].values():
+            if d.get('owner') == old:
+                d['owner'] = new
+                d['ownerToken'] = sha(new_token)
+                n += 1
+        return n
 
     def route(self, method, p, query):
         # GET /api/ping

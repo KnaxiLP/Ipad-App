@@ -167,6 +167,8 @@ class Accounts:
               token TEXT PRIMARY KEY, user TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL,
               device TEXT NOT NULL DEFAULT '');
             CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user);
+            CREATE TABLE IF NOT EXISTS account_members (
+              user TEXT PRIMARY KEY, mid TEXT NOT NULL, token TEXT NOT NULL, updated INTEGER NOT NULL);
         ''')
         self.mail = Mailer()
         self.on_delete = None   # wird vom Server gesetzt (Cloud-Daten mitlöschen)
@@ -354,6 +356,7 @@ class Accounts:
             raise AccountError(403, 'Passwort falsch')
         self.db.execute('DELETE FROM sessions WHERE user=?', (user['id'],))
         self.db.execute('DELETE FROM users WHERE id=?', (user['id'],))
+        self.db.execute('DELETE FROM account_members WHERE user=?', (user['id'],))
         if self.on_delete:
             self.on_delete(user['id'])
         return {'ok': True}
@@ -366,6 +369,14 @@ class Accounts:
             self.limit('login_acc', user['id'])
             raise AccountError(403, 'Passwort falsch')
         return {'ok': True}
+
+    # -- Klassen-Kennung des Kontos (dieselbe auf allen angemeldeten Geräten) --
+    def get_member(self, uid):
+        row = self.db.execute('SELECT mid, token FROM account_members WHERE user=?', (uid,)).fetchone()
+        return {'id': row[0], 'token': row[1]} if row else None
+
+    def set_member(self, uid, mid, token):
+        self.db.execute('INSERT OR REPLACE INTO account_members VALUES (?,?,?,?)', (uid, mid, token, now()))
 
     def sessions(self, user):
         rows = self.db.execute('SELECT created, expires, device FROM sessions WHERE user=? ORDER BY created DESC', (user['id'],)).fetchall()
