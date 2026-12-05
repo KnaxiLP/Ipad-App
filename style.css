@@ -1495,3 +1495,24 @@ body.drop-hint[data-view="notes"] .pages::after {
 .channel-badge { display: inline-block; vertical-align: 3px; margin-left: 6px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #fff; background: #d97706; }
 .channel-badge[hidden] { display: none; }
 .channel-hint { margin: 0; padding: 10px 16px; }
+
+/* ---------- Orbit-Konto ---------- */
+.acc-card p { margin: 0 0 12px; line-height: 1.45; }
+.acc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#acc-dialog { width: min(460px, calc(100% - 32px)); }
+#acc-dialog h3 { margin-bottom: 12px; }
+.acc-f { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: 14px; color: var(--muted); }
+.acc-f input { font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; -webkit-user-select: text; user-select: text; }
+.acc-f input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.acc-code { font-size: 26px !important; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+.acc-e2e { border: 0; padding: 0; margin: 14px 0 6px; }
+.acc-e2e legend { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 6px; }
+.acc-e2e label { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; padding: 10px 12px; margin: 6px 0; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.acc-e2e label:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.acc-e2e input { margin-top: 3px; }
+.acc-e2e span { grid-column: 2; font-size: 13px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.acc-msg { margin: 8px 0 0; font-size: 14px; }
+.acc-devices { list-style: none; padding: 0; margin: 8px 0; }
+.acc-devices li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+#acc-dialog a { color: var(--accent); }
+.btn.danger { background: var(--danger); color: #fff; }
