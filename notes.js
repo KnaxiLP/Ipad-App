@@ -2975,6 +2975,7 @@ function renderNotesList() {
     card.innerHTML = '<div class="lib-cover"><img alt=""></div><div class="lib-cap"><div class="lib-cap-text"><b></b><span class="muted"></span></div><button type="button" class="lib-more" aria-label="Optionen">⋯</button></div>';
     if (kind) { const t = document.createElement('span'); t.className = 'lib-badge'; t.textContent = kind[0] + ' ' + kind[1]; card.querySelector('.lib-cover').append(t); }
     if (n.shared) { const t = document.createElement('span'); t.className = 'lib-badge shared'; t.textContent = n.shared.role === 'read' ? '👁 geteilt' : '🔗 geteilt'; card.querySelector('.lib-cover').append(t); }
+    else if (n.live && !n.live.gone) { const t = document.createElement('span'); t.className = 'lib-badge live'; t.textContent = n.live.role === 'read' ? '👁 live' : '👥 live'; card.querySelector('.lib-cover').append(t); }
     card.querySelector('b').textContent = noteName(n);
     const f = !inFolder && folderName(n.folder);
     card.querySelector('.muted').textContent = libDate(n.updated) + ' · ' + libMeta(n) + (f ? ' · ' + f : '');
@@ -6393,3 +6394,24 @@ function renderSnPdf() {
 }
 document.querySelectorAll('[data-snpdf]').forEach((b) => b.addEventListener('click', () => { snPdf = b.dataset.snpdf; store.set('snPdf', snPdf); renderSnPdf(); }));
 renderSnPdf();
+
+// ---------- Seitenanzeige beim Scrollen (wie Goodnotes: „3 / 12“, verschwindet von selbst) ----------
+{
+  const ind = document.createElement('div');
+  ind.className = 'page-ind';
+  ind.setAttribute('aria-hidden', 'true');
+  $('#view-notes').append(ind);
+  let t = 0;
+  $('#pages').addEventListener('scroll', () => {
+    if (!note || !note.pages || note.pages.length < 2 || note.kind) return;
+    const box = $('#pages').getBoundingClientRect(), mid = box.top + box.height / 3;
+    let cur = 0;
+    for (let i = 0; i < pageEls.length; i++) {
+      if (pageEls[i] && pageEls[i].wrap.getBoundingClientRect().top <= mid) cur = i; else break;
+    }
+    ind.textContent = `${cur + 1} / ${note.pages.length}`;
+    ind.classList.add('on');
+    clearTimeout(t);
+    t = setTimeout(() => ind.classList.remove('on'), 1100);
+  }, { passive: true });
+}

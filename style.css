@@ -188,7 +188,8 @@ body[data-view="notes"] .content { margin-top: 0; }
   cursor: pointer;
 }
 li.done .check { background: var(--accent); border-color: var(--accent); }
-.delete { background: none; border: 0; color: var(--danger); font-size: 22px; cursor: pointer; }
+.delete { background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; border-radius: 8px; width: 34px; height: 34px; opacity: .55; transition: opacity .15s, color .15s; }
+.delete:hover, .delete:active, li:hover > .delete { opacity: 1; color: var(--danger); }
 .empty { text-align: center; padding: 32px 0; }
 
 /* ---------- Zähler ---------- */
@@ -341,7 +342,7 @@ html:has(body[data-view="notes"]), body[data-view="notes"] { background: var(--b
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15);
 }
 .tool.swatch.active { background: none; }
-.tool.swatch.active::before { box-shadow: 0 0 0 2px var(--bar-bg), 0 0 0 4px var(--c); }
+.tool.swatch.active::before { box-shadow: inset 0 0 0 1px var(--sw-ring, transparent), 0 0 0 2px var(--bar-bg), 0 0 0 4px var(--c), 0 0 0 5px var(--sw-ring, transparent); }
 .tool.size { width: 34px; }
 .tool.size i { display: block; border-radius: 50%; background: var(--muted); }
 .tool.size.active i { background: var(--text); }
@@ -832,7 +833,8 @@ body[data-note-tool="snote"] .pages .page-live { cursor: crosshair; }
 .po-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; padding: 18px; align-content: start; }
 .po-item { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .po-item canvas, .po-item .po-thumb { display: block; width: 170px; max-width: 100%; height: auto; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08); }
-.po-item.current canvas { outline: 3px solid var(--accent); outline-offset: 2px; }
+.po-item.current :is(canvas, .po-thumb) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.po-item.current .po-no { color: var(--accent); }
 .po-item.drop canvas { outline: 3px dashed var(--accent); outline-offset: 2px; }
 .po-item.dragging { z-index: 2; opacity: .85; cursor: grabbing; }
 .po-bar { display: flex; align-items: center; gap: 4px; }
@@ -1073,7 +1075,7 @@ body[data-view="notes"] .pages { padding-bottom: max(12px, env(safe-area-inset-b
 body.kmap-mode #km-wrap { display: flex; }
 body.kmap-mode #view-notes > .toolbar:not(.km-bar), body.kmap-mode #view-notes .pages, body.kmap-mode #page-overview-btn,
 body.kmap-mode .text-bar, body.kmap-mode .sn-addbar, body.kmap-mode .graph-bar, body.kmap-mode .sn-panel, body.kmap-mode .fast-ink, body.kmap-mode .ruler-layer,
-body.kmap-mode #more-dialog > .muted.small-text, body.kmap-mode #paper-group, body.kmap-mode #note-insert-image, body.kmap-mode #note-import,
+body.kmap-mode #more-dialog .pm-tips, body.kmap-mode .pm-paper-head, body.kmap-mode #paper-group, body.kmap-mode #note-insert-image, body.kmap-mode #note-import,
 body.kmap-mode .sn-pdf-row, body.kmap-mode #note-export-pdf, body.kmap-mode #note-clear-page { display: none !important; }
 .km-bar .tool.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .km-bar .km-txt { width: auto; padding: 0 12px; font-size: 15px; font-weight: 600; color: var(--accent); }
@@ -1186,7 +1188,7 @@ body:not([data-view="notes"]) .km-floatbar { display: none; }
 body.cmp-mode #cm-wrap { display: flex; }
 body.cmp-mode #view-notes > .toolbar:not(.km-bar), body.cmp-mode #view-notes .pages, body.cmp-mode #page-overview-btn,
 body.cmp-mode .text-bar, body.cmp-mode .sn-addbar, body.cmp-mode .graph-bar, body.cmp-mode .sn-panel, body.cmp-mode .fast-ink, body.cmp-mode .ruler-layer,
-body.cmp-mode #more-dialog > .muted.small-text, body.cmp-mode #paper-group, body.cmp-mode #note-insert-image, body.cmp-mode #note-import,
+body.cmp-mode #more-dialog .pm-tips, body.cmp-mode .pm-paper-head, body.cmp-mode #paper-group, body.cmp-mode #note-insert-image, body.cmp-mode #note-import,
 body.cmp-mode .sn-pdf-row, body.cmp-mode #note-export-pdf, body.cmp-mode #note-clear-page { display: none !important; }
 .cm-bar #cm-quiz.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .cm-bar .segmented button.active { background: var(--card); }
@@ -1806,3 +1808,74 @@ body.sh-readonly #view-notes #toolbar .tool-group:not(.zoom-group) { display: no
 }
 .palette-opt.active { border-color: var(--accent); font-weight: 600; }
 .palette-dot { width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+
+/* ---------- „…“-Menü der Notiz als Popover (wie Goodnotes) ---------- */
+#more-dialog.popover-menu {
+  position: fixed; inset: auto; top: calc(54px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); margin: 0;
+  width: min(360px, calc(100vw - 20px)); max-height: calc(100dvh - 70px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 10px 10px; border-radius: 18px; background: var(--card);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .1);
+  animation: pm-in .16s ease-out; transform-origin: top right;
+}
+#more-dialog.popover-menu::backdrop { background: rgba(0, 0, 0, .06); }
+@keyframes pm-in { from { opacity: 0; transform: scale(.96) translateY(-6px); } to { opacity: 1; transform: none; } }
+.pm-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 12px 8px 6px; }
+#more-dialog .menu-list { margin: 0; border-radius: 12px; }
+#more-dialog .menu-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; font-size: 16px; min-height: 46px; }
+#more-dialog .menu-item:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.mi-ico { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.menu-item.danger-text .mi-ico { stroke: var(--danger); }
+.mi-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+.mi-t small { font-size: 12.5px; color: var(--muted); font-weight: 400; }
+#more-dialog .sn-pdf-row { flex-wrap: wrap; }
+#more-dialog .sn-pdf-row .mi-t { flex: 1 1 120px; }
+#more-dialog #paper-group { margin: 0 2px; }
+.pm-tips { margin: 10px 8px 0; }
+.pm-tips summary { font-size: 14px; color: var(--accent); cursor: pointer; list-style: none; }
+.pm-tips summary::-webkit-details-marker { display: none; }
+.pm-tips p { margin: 6px 0 0; line-height: 1.45; }
+@media (min-width: 701px) { #more-dialog .pm-done { display: none; } }
+
+/* ---------- Seitenanzeige beim Scrollen (wie Goodnotes) ---------- */
+.page-ind {
+  position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6;
+  padding: 6px 14px; border-radius: 999px; background: rgba(28, 28, 30, .78); color: #fff; font-size: 13px; font-weight: 600;
+  font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transition: opacity .25s;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.page-ind.on { opacity: 1; }
+body.kmap-mode .page-ind, body.cmp-mode .page-ind { display: none; }
+
+/* ---------- Bibliothek: Ordner wie in Goodnotes (große Ordner, Name darunter) ---------- */
+.lib-folders { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 14px 12px; }
+.lib-folder { align-items: center; text-align: center; background: none; box-shadow: none; padding: 6px 4px; gap: 3px; }
+.lib-folder:active { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.lib-folder-ico { width: 84px; height: 66px; margin-bottom: 4px; }
+.lib-folder-ico .ico { width: 84px; height: 66px; fill: color-mix(in srgb, var(--accent) 30%, var(--card)); stroke: var(--accent); stroke-width: 1.2; filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--accent) 22%, transparent)); }
+.lib-folder.add { border: 0; }
+.lib-folder.add .lib-folder-ico { width: 84px; height: 66px; border: 2px dashed var(--border); border-radius: 14px; font-size: 26px; }
+.lib-folder b { font-size: 15px; }
+.lib-cover { box-shadow: 0 1px 3px rgba(0, 0, 0, .08), 0 6px 18px rgba(0, 0, 0, .08); }
+.lib-badge.live { bottom: auto; top: 8px; left: auto; right: 8px; background: #16a34a; }
+
+/* ---------- Auswahl- und Datumsfelder einheitlich (statt Systemstil) ---------- */
+:where(select) {
+  -webkit-appearance: none; appearance: none; font: inherit; font-size: 15px; color: var(--text);
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 11px 8px;
+  border: 1px solid var(--border); border-radius: 10px; padding: 8px 32px 8px 12px; min-height: 38px; cursor: pointer;
+}
+:where(input[type="date"], input[type="time"]) {
+  font: inherit; font-size: 15px; color: var(--text); background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 7px 10px; min-height: 38px;
+}
+:where(select, input[type="date"], input[type="time"]):focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+#more-dialog .sn-pdf-row .segmented { flex: 1 1 100%; }
+#more-dialog .sn-pdf-row .segmented button { white-space: nowrap; flex: 1; }
+/* Pfeil im Auswahlfeld auch dort, wo ältere Stile den Hintergrund setzen */
+select:not([multiple]) {
+  -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 12px center !important; background-size: 11px 8px !important;
+  padding-right: 32px !important;
+}
