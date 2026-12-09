@@ -131,9 +131,8 @@ if (!IS_IOS) document.body.classList.add('manual-touch');
 // ---------- Zustand ----------
 let note = null;
 let tool = store.get('noteTool', 'pen');
-if (!['pen', 'ball', 'marker', 'eraser', 'text'].includes(tool)) tool = 'pen';
+if (!['pen', 'ball', 'brush', 'marker', 'eraser', 'text'].includes(tool)) tool = 'pen';
 Object.defineProperty(window, 'noteTool', { get: () => tool });
-let size = store.get('noteSize', 2);
 const colorSel = store.get('noteColors', { pen: 0, marker: 0 });
 // Eigene Farben: die 5 Farbfelder lassen sich ändern (Farbfeld-Panel, stifte.js)
 {
@@ -141,10 +140,26 @@ const colorSel = store.get('noteColors', { pen: 0, marker: 0 });
   if (Array.isArray(pp) && pp.length === PEN_COLORS.length) PEN_COLORS.splice(0, pp.length, ...pp);
   if (Array.isArray(mp) && mp.length === MARKER_COLORS.length) MARKER_COLORS.splice(0, mp.length, ...mp);
 }
-// Drei Stärke-Plätze in der Leiste, jeder frei einstellbar
-let sizeSlots = store.get('sizeSlots', [1, 2, 4]);
-let sizeSel = Math.max(0, sizeSlots.indexOf(size));
-if (sizeSlots[sizeSel] !== size) sizeSlots[sizeSel] = size;
+// Stärken je Werkzeug (wie Goodnotes): Stift (Füller, Kugelschreiber, Pinsel, Text), Textmarker und
+// Radierer haben je drei eigene, frei einstellbare Plätze und merken sich den gewählten.
+const szKey = (t = tool) => (t === 'marker' ? 'marker' : t === 'eraser' ? 'eraser' : 'pen');
+const toolSizes = store.get('toolSizes', null) || (() => {
+  const slots = store.get('sizeSlots', [1, 2, 4]), old = store.get('noteSize', 2);       // bisherige Einstellung übernehmen
+  return { pen: { slots, sel: Math.max(0, slots.indexOf(old)) }, marker: { slots: [0.6, 1, 1.6], sel: 1 }, eraser: { slots: [1, 2.5, 5], sel: 1 } };
+})();
+let sizeSlots, sizeSel, size;
+function loadToolSize() {
+  const t = toolSizes[szKey()];
+  sizeSlots = t.slots;
+  sizeSel = Math.max(0, Math.min(sizeSlots.length - 1, t.sel | 0));
+  size = sizeSlots[sizeSel];
+}
+loadToolSize();
+const saveToolSizes = () => store.set('toolSizes', toolSizes);
+// Radius des Radierers – auch beim Radieren mit der Stifttaste gilt die Radierer-Stärke
+const eraserR = () => { const t = toolSizes.eraser; return ERASER_RADIUS * Math.max(0.6, Math.min(t.slots[t.sel] || 2.5, 6)); };
+let markerStraight = store.get('markerStraight', false);     // Textmarker zieht gerade Linien
+let eraseMarkerOnly = store.get('eraseMarkerOnly', false);   // Radierer löscht nur Textmarker
 const textFs = (sz) => TEXT_SIZES[sz] || Math.max(10, Math.min(90, Math.round(18 * Math.sqrt(sz))));
 let fingerDraw = store.get('fingerDraw', true);
 let undoStack = [];
@@ -196,6 +211,7 @@ let penSmooth = store.get('penSmooth', 2);
 function pointRadius(s, p) {
   const w = strokeWidth(s) / 2;
   if (s.style === 'ball') return w * (0.9 + 0.2 * p);
+  if (s.style === 'brush') return w * (0.12 + 1.9 * Math.pow(p, 1.3));      // Pinsel: sehr druckempfindlich
   if (penPressure === 0) return w * 1.15;
   if (penPressure === 1) return w * (0.8 + 0.65 * Math.pow(p, 0.8));
   if (penPressure === 3) return w * (0.25 + 1.8 * Math.pow(p, 0.9));
@@ -1087,7 +1103,7 @@ function strokeHit(s, x, y, r) {
 
 function eraseAt(x, y) {
   const page = note.pages[active.page];
-  const r = ERASER_RADIUS * Math.max(0.6, Math.min(size, 6));
+  const r = eraserR();
   // Zwischenpunkte prüfen, damit schnelle Bewegungen nichts überspringen
   const steps = Math.max(1, Math.ceil(Math.hypot(x - active.lx, y - active.ly) / r));
   let changed = false;
@@ -1098,7 +1114,7 @@ function eraseAt(x, y) {
       if (erasePart(page, cx, cy, r)) changed = true;
       continue;
     }
-    const keep = page.strokes.filter((s) => !strokeHit(s, cx, cy, r));
+    const keep = page.strokes.filter((s) => !(strokeHit(s, cx, cy, r) && (!eraseMarkerOnly || s.tool === 'marker')));
     if (keep.length !== page.strokes.length) { page.strokes = keep; changed = true; }
   }
   active.lx = x;
@@ -1154,7 +1170,7 @@ function erasePart(page, cx, cy, r) {
   let changed = false;
   const next = [];
   for (const s of page.strokes) {
-    if ((s.tool === 'pen' || s.tool === 'marker') && strokeHit(s, cx, cy, r)) {
+    if (((s.tool === 'pen' && !eraseMarkerOnly) || s.tool === 'marker') && strokeHit(s, cx, cy, r)) {
       const parts = splitStroke(s, cx, cy, r + strokeWidth(s) / 2);
       if (parts) { next.push(...parts); changed = true; continue; }
     }
@@ -2222,8 +2238,9 @@ function onDown(e) {
     const colors = isMarker ? MARKER_COLORS : PEN_COLORS;
     active.color = colors[colorSel[isMarker ? 'marker' : 'pen']];
     active.strokeTool = isMarker ? 'marker' : 'pen';
-    active.style = tool === 'ball' ? 'ball' : 'pen';
-    const joined = active.edge ? null : tryJoin(i, x, y);
+    active.style = tool === 'ball' || tool === 'brush' ? tool : 'pen';
+    active.straight = isMarker && markerStraight;
+    const joined = active.edge || active.straight ? null : tryJoin(i, x, y);
     if (joined) {
       // am alten Strich weiterschreiben; die Lücke wird gerade verbunden
       active.stroke = joined.stroke;
@@ -2235,8 +2252,8 @@ function onDown(e) {
       active.stroke = { tool: active.strokeTool, color: active.color, size, pts: [x, y, p] };
       // beim Reinzoomen ist ein Buchstabe in Seiten-Einheiten kleiner – Abstände/Glättung passen sich an
       if (Math.abs(zoom - 1) > 0.05) active.stroke.z = Math.round(zoom * 100) / 100;
-      if (tool === 'ball') active.stroke.style = 'ball';
-      if (active.edge) active.stroke.shape = true;     // am Lineal: exakt gerade, nicht glätten
+      if (tool === 'ball' || tool === 'brush') active.stroke.style = tool;
+      if (active.edge || active.straight) active.stroke.shape = true;     // am Lineal / gerader Marker: exakt gerade, nicht glätten
       active.pressure = p;
     }
     lastEnd = null;
@@ -2308,6 +2325,13 @@ function onMove(e) {
     if (active.tool === 'eraser') {
       eraseAt(x, y);
     } else {
+      if (active.straight) {
+        // gerader Textmarker: immer nur Anfang → Stift; fast waagerecht rastet waagerecht ein
+        const s0 = active.stroke.pts, ang = Math.abs(Math.atan2(y - s0[1], x - s0[0]));
+        const yy = Math.min(ang, Math.PI - ang) < (7 * Math.PI) / 180 ? s0[1] : y;
+        active.stroke.pts = [s0[0], s0[1], s0[2], Math.round(x * 100) / 100, Math.round(yy * 100) / 100, s0[2]];
+        continue;
+      }
       const pts = active.stroke.pts;
       const n = pts.length;
       if (Math.hypot(x - pts[n - 3], y - pts[n - 2]) < 0.6 / (active.stroke.z || 1)) continue;
@@ -2536,10 +2560,11 @@ function renderColors() {
   if (tool === 'snote') return renderSnBar(g);
   if (tool === 'eraser') {
     // Beim Radierer: Auswahl ganzer Strich / Teil (gleiche Höhe wie die Farben)
-    [['stroke', 'Ganzer Strich'], ['part', 'Teil']].forEach(([m, label]) => {
+    [['stroke', 'Ganz', 'Ganze Striche löschen'], ['part', 'Teil', 'Nur das Stück unter dem Radierer löschen']].forEach(([m, label, hint]) => {
       const b = document.createElement('button');
       b.className = 'tool erase-mode' + (eraserMode === m ? ' active' : '');
       b.textContent = label;
+      b.title = hint;
       b.addEventListener('click', () => {
         eraserMode = m;
         store.set('eraserMode', m);
@@ -2547,6 +2572,17 @@ function renderColors() {
       });
       g.append(b);
     });
+    const only = document.createElement('button');
+    only.className = 'tool erase-mode erase-only' + (eraseMarkerOnly ? ' active' : '');
+    only.textContent = 'Nur Marker';
+    only.title = 'Nur Markierungen radieren – die Schrift bleibt';
+    only.addEventListener('click', () => {
+      eraseMarkerOnly = !eraseMarkerOnly;
+      store.set('eraseMarkerOnly', eraseMarkerOnly);
+      renderColors();
+      toast(eraseMarkerOnly ? 'Radierer löscht nur Textmarker' : 'Radierer löscht alles');
+    });
+    g.append(only);
     return;
   }
   const key = tool === 'marker' ? 'marker' : 'pen';
@@ -2565,6 +2601,20 @@ function renderColors() {
     });
     g.append(b);
   });
+  if (key === 'marker') {
+    const st = document.createElement('button');
+    st.className = 'tool mk-straight' + (markerStraight ? ' active' : '');
+    st.setAttribute('aria-label', 'Gerade Linie');
+    st.title = 'Gerade Linie (wie mit dem Lineal)';
+    st.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17"/><path d="M3.5 8.5v7M20.5 8.5v7"/></svg>';
+    st.addEventListener('click', () => {
+      markerStraight = !markerStraight;
+      store.set('markerStraight', markerStraight);
+      renderColors();
+      toast(markerStraight ? 'Textmarker: gerade Linien' : 'Textmarker: frei');
+    });
+    g.append(st);
+  }
   const more = document.createElement('button');
   more.className = 'tool pp-open';
   more.setAttribute('aria-label', 'Farben und Stärke frei wählen');
@@ -2583,6 +2633,8 @@ document.querySelectorAll('[data-tool]').forEach((b) =>
     if (tool !== 'eraser') store.set('noteTool', tool);
     document.body.dataset.noteTool = tool;
     document.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('active', x === b));
+    loadToolSize();
+    renderSize();
     renderColors();
   })
 );
@@ -2590,12 +2642,13 @@ document.querySelectorAll('[data-tool]').forEach((b) =>
 const sizeDot = (sz) => Math.min(18, Math.max(3, 1.5 + 2.6 * Math.pow(sz, 0.75)));
 function setSize(v, keepSlot) {
   size = Math.round(v * 100) / 100;
-  store.set('noteSize', size);
   if (!keepSlot) {
     const k = sizeSlots.indexOf(size);
     if (k >= 0) sizeSel = k;
-    else { sizeSlots[sizeSel] = size; store.set('sizeSlots', sizeSlots); }
+    else sizeSlots[sizeSel] = size;
   }
+  toolSizes[szKey()].sel = sizeSel;
+  saveToolSizes();
   renderSize();
 }
 function renderSize() {
@@ -5219,7 +5272,7 @@ $('#snp-text').addEventListener('blur', () => { clearTimeout(snTextTimer); if (s
     return [(e.clientX - r.left) * k, (e.clientY - r.top) * k, Math.round((e.pressure || 0.5) * 100) / 100];
   };
   const eraseAtInk = (x, y) => {
-    const n = snNote(), r = ERASER_RADIUS * Math.max(0.6, Math.min(size, 6));
+    const n = snNote(), r = eraserR();
     const keep = (n.ink || []).filter((s) => !strokeHit(s, x, y, r));
     if (keep.length !== (n.ink || []).length) { snUpdate((m) => ({ ...m, ink: keep })); snRenderInk(); }
   };
@@ -5234,7 +5287,7 @@ $('#snp-text').addEventListener('blur', () => { clearTimeout(snTextTimer); if (s
     if (penEraser || tool === 'eraser') { snInkAct = { id: e.pointerId, erase: true }; eraseAtInk(x, y); return; }
     const marker = tool === 'marker';
     const stroke = { tool: marker ? 'marker' : 'pen', color: (marker ? MARKER_COLORS : PEN_COLORS)[colorSel[marker ? 'marker' : 'pen']], size, pts: [x, y, p] };
-    if (tool === 'ball') stroke.style = 'ball';
+    if (tool === 'ball' || tool === 'brush') stroke.style = tool;
     snInkAct = { id: e.pointerId, stroke, pressure: p };
     snRenderInk();
   });
@@ -5744,7 +5797,7 @@ function renderFavs() {
     add.title = 'Aktuellen Stift als Favorit merken';
     add.textContent = '☆';
     add.addEventListener('click', () => {
-      if (!['pen', 'ball', 'marker'].includes(tool)) return toast('Erst Füller, Kugelschreiber oder Textmarker wählen');
+      if (!['pen', 'ball', 'brush', 'marker'].includes(tool)) return toast('Erst Füller, Kugelschreiber, Pinsel oder Textmarker wählen');
       const k = tool === 'marker' ? 'marker' : 'pen';
       const f = { tool, color: (k === 'marker' ? MARKER_COLORS : PEN_COLORS)[colorSel[k]], size };
       if (penFavs.some((x) => x.tool === f.tool && favColor(x) === f.color && x.size === f.size)) return toast('Diesen Stift gibt es schon als Favorit');
@@ -6274,7 +6327,7 @@ window.appFlush.push(async () => { commitEditor(); await flushNoteSave(); });
 // Thematische Gruppen: der Knopf zeigt das zuletzt benutzte Werkzeug der Gruppe.
 // Antippen wählt es, nochmal antippen (oder ▾) öffnet die Gruppe. Die Original-Knöpfe wandern ins Menü.
 const TOOL_GROUPS = [
-  ['write', 'Schreiben', [['[data-tool="pen"]', 'Füller'], ['[data-tool="ball"]', 'Kugelschreiber'], ['[data-tool="marker"]', 'Textmarker'], ['[data-tool="text"]', 'Text']]],
+  ['write', 'Schreiben', [['[data-tool="pen"]', 'Füller'], ['[data-tool="ball"]', 'Kugelschreiber'], ['[data-tool="brush"]', 'Pinsel'], ['[data-tool="text"]', 'Text']]],
   ['pick', 'Auswählen', [['[data-tool="lasso"]', 'Lasso'], ['[data-tool="select"]', 'Pfeil'], ['#image-insert', 'Bild einfügen']]],
   ['math', 'Mathe', [['[data-tool="math"]', 'Formel'], ['[data-tool="coord"]', 'Koordinatensystem'], ['[data-tool="graph"]', 'Kurve'], ['#ruler-toggle', 'Lineal']]]
 ];

@@ -701,7 +701,8 @@ dialog h3 { margin: 0 0 16px; font-size: 22px; }
 .math-keys button:active { opacity: .6; }
 body[data-note-tool="math"] .pages .page-live { cursor: copy; }
 /* Radierer-Modus */
-.tool.erase-mode { width: auto; padding: 0 10px; font-size: 13px; font-weight: 600; }
+.tool.erase-mode { width: auto; padding: 0 9px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.toolbar .tool.mk-straight { width: 30px; }
 /* ---------- Side Notes ---------- */
 .sn-badge { cursor: pointer; }
 .pages-inner.sn-cols { padding-right: 300px; max-width: 1200px; }
@@ -743,7 +744,7 @@ body[data-note-tool="snote"] .pages .page-live { cursor: crosshair; }
 /* Der wechselnde Bereich (Farben / Radierer-Modus / Schlüssel) hat eine feste Breite:
    so bleibt die Leiste beim Werkzeugwechsel gleich, auch wenn sie zweizeilig ist (iPad hochkant). */
 .toolbar .tool-group { flex: none; }
-#color-group { width: 200px; justify-content: center; overflow: hidden; }
+#color-group { width: 226px; justify-content: center; overflow: hidden; }
 .sn-current { width: 186px !important; height: 34px; display: flex !important; align-items: center; gap: 8px; padding: 0 10px; border-radius: 999px; font-size: 14px; font-weight: 600; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
 .sn-current .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
 .sn-current .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -754,7 +755,7 @@ body[data-note-tool="snote"] .pages .page-live { cursor: crosshair; }
   .toolbar .tool { width: 35px; height: 38px; }
   .toolbar .tool .ico { width: 24px; height: 24px; }
   .toolbar .tool-group { padding: 0 3px; }
-  #color-group { width: 186px; }
+  #color-group { width: 212px; }
   .toolbar .zoom-group .tool { width: 28px; }
   .toolbar #zoom-label { min-width: 0; width: 44px; font-size: 13px; padding: 0; }
   .toolbar .size-group .tool, .toolbar #size-group .tool { width: 33px; }

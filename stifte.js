@@ -256,8 +256,7 @@ function ppRemember(hex) {
 function ppSize(v) {
   v = Math.max(PP_SMIN, Math.min(PP_SMAX, v));
   sizeSlots[sizeSel] = Math.round(v * 100) / 100;
-  store.set('sizeSlots', sizeSlots);
-  setSize(v, true);
+  setSize(v, true);       // speichert die Stärke beim aktiven Werkzeug
 }
 
 // ---------- Bedienung ----------
