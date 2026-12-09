@@ -49,18 +49,17 @@ input { -webkit-user-select: text; user-select: text; }
 .app {
   display: flex;
   height: 100%;
-  /* Platz für Statusleiste / Home-Indikator */
-  padding-top: env(safe-area-inset-top);
 }
-/* Notizen: die Leiste oben reicht selbst unter die Statusleiste (sonst doppelter Abstand
-   und ein schwarzer Streifen über der Leiste) */
-body[data-view="notes"] .app { padding-top: 0; }
+/* Statusleiste: Seitenleiste und Kopfleisten reichen mit ihrer Farbe bis ganz nach oben und rücken nur
+   ihren Inhalt darunter. Der Inhaltsbereich beginnt unter der Statusleiste (nichts scrollt hinter die Uhr). */
+.content { margin-top: env(safe-area-inset-top); }
+body[data-view="notes"] .content { margin-top: 0; }
 
 /* ---------- Sidebar (iPad) ---------- */
 .sidebar {
   width: 280px;
   flex-shrink: 0;
-  padding: 16px 12px calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   background: var(--sidebar);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
@@ -1066,36 +1065,8 @@ body[data-note-tool="graph"] .pages .page-live { cursor: crosshair; }
 .ig-done { color: #16a34a; font-weight: 600; }
 .orbit-new form #orbit-paste { flex: none; }
 
-/* iPad (Home-Bildschirm-App): Ab iPadOS 26 malt das System oben/unten einen Unschärfe-Rand – außer
-   dort liegt ein echtes, deckendes, festes Element (im HTML von Anfang an, nicht nachträglich
-   eingefügt), ≥ 12 px hoch und fast so breit wie der Bildschirm, ganz oben in der Stapelfolge.
-   Dann nimmt das System dessen Farbe. Die .edge-band-Streifen in index.html sind genau das. */
-.edge-band { display: none; }
-@supports (-webkit-touch-callout: none) {
-  @media (display-mode: standalone) {
-    .edge-band { display: block; position: fixed; left: 0; right: 0; z-index: 9999; pointer-events: none; }
-    /* oben: muss bei Safaris Treffer-Prüfung gefunden werden → nimmt Berührungen an (liegt nur im
-       Bereich der Statusleiste, alle Knöpfe beginnen darunter) */
-    .edge-top { top: 0; height: calc(env(safe-area-inset-top, 0px) + 12px); background: var(--bg); pointer-events: auto; touch-action: none; }
-    /* 12 px unter die Statusleiste: deckt beide möglichen Prüfstellen ab (knapp unter dem Bildschirmrand
-       und knapp unter der Statusleiste). Mit Seitenleiste: links in deren Farbe. */
-    @media (min-width: 701px) { body:not([data-view="notes"]) .edge-top { background: linear-gradient(to right, var(--sidebar) 280px, var(--border) 280px, var(--border) 281px, transparent 281px), var(--bg); } }
-    .edge-bottom { bottom: 0; height: max(12px, env(safe-area-inset-bottom)); background: var(--bg); }
-    body[data-view="notes"] .edge-top { background: var(--bar-bg); }
-    body[data-view="notes"] .edge-bottom { background: var(--canvas-bg); }
-    body[data-view="notes"] .pages { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-    .content { padding-bottom: calc(32px + max(12px, env(safe-area-inset-bottom))); }
-    /* Notiz-Übersicht liegt als Vollbild über allem – eigener Streifen in Farbe ihrer Kopfzeile */
-    .edge-band.lib-band { background: var(--card); }
-    /* Kopfleisten beginnen unter dem Streifen (Statusleiste + 12 px) */
-    /* Notizen und Notiz-Übersicht: Hier ist die KOPFLEISTE selbst das feste Element ganz oben (sie reicht
-       bis über die Statusleiste). Mit dem schmalen Streifen darüber malte das iPad unter ihm einen weichen
-       Unschärfe-Übergang über den Titel. Darum dort kein Streifen – Safari findet direkt die Leiste. */
-    body[data-view="notes"] .edge-top:not(.lib-band), dialog.library .edge-band.lib-band { display: none; }
-    .gn-top { padding-top: calc(8px + env(safe-area-inset-top)); position: sticky; top: 0; }
-    dialog.library .lib-head { padding-top: calc(8px + env(safe-area-inset-top)); position: sticky; top: 0; z-index: 2; }
-  }
-}
+/* iPad: Notizen – das letzte Blatt nicht unter der Home-Leiste verstecken */
+body[data-view="notes"] .pages { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 
 /* ---------- Personenkonstellation (konstellation.js) ---------- */
 #km-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
@@ -1539,7 +1510,3 @@ body.drop-hint[data-view="notes"] .pages::after {
 /* Live-Notizen: nur lesen → keine Werkzeuge außer Zoom */
 body.sh-readonly #view-notes #toolbar .tool-group:not(.zoom-group) { display: none !important; }
 #sh-dlg .lv-status { min-height: 1.4em; margin: 6px 0 10px; }
-
-/* Rand-Prüfung (Info → „Rand-Prüfung in allen Ansichten“) */
-.edge-live { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 760px; margin: 0; padding: 8px 10px; border: 0; border-radius: 10px;
-  background: #111; color: #9f9; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; pointer-events: none; z-index: 10000; opacity: .92; }

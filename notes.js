@@ -2666,7 +2666,6 @@ async function showNotesList() {
     if (folderFilter !== 'all' && !folders.some((f) => f.id === folderFilter)) folderFilter = 'all';
     renderNotesList();
     $('#notes-dialog').showModal();
-    if (typeof edgeRemount === 'function') requestAnimationFrame(edgeRemount);
   }
   let all = [];
   try { all = await noteDb.all(); } catch {}
