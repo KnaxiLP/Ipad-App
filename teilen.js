@@ -12,7 +12,7 @@ const shData = (n) => n[SH_KINDS[n.kind]];
 const shLink = (id, t) => `${appBase()}?doc=${encodeURIComponent(id)}&t=${encodeURIComponent(t)}`;
 const shQuery = (s) => (s.t ? `?t=${encodeURIComponent(s.t)}` : '');
 // Nur lesen? (von konstellation.js und vergleich.js abgefragt)
-function shRO() { return !!(note && note.shared && note.shared.role === 'read'); }
+function shRO() { return !!(note && ((note.shared && note.shared.role === 'read') || (note.live && note.live.role === 'read'))); }
 // Felder und Knöpfe sperren (nur lesen) – Ansehen, Springen, Kopieren bleibt erlaubt
 function shLock(root) {
   root.querySelectorAll('input, textarea, select').forEach((el) => { el.readOnly = true; if (el.type === 'checkbox' || el.tagName === 'SELECT') el.disabled = true; });
@@ -20,7 +20,8 @@ function shLock(root) {
     if (!b.matches('[data-x="close"], [data-x="sb"], [data-x="ov"], [data-x="sbclose"], [data-x="sbcopy"], [data-ref], [data-rel], [data-goto], [data-view]')) b.disabled = true;
   });
 }
-function shCanShare(n) { return !!(n && SH_KINDS[n.kind]); }
+// Diagramme über /api/docs (ganzer Stand), normale Notizen live über /api/live (live.js)
+function shCanShare(n) { return !!(n && (SH_KINDS[n.kind] || !n.kind)); }
 
 // ---- Speichern → hochladen (gebündelt) ----
 const shSaveOrig = saveNote;
@@ -128,20 +129,23 @@ function shBadge() {
     b.addEventListener('click', shDialog);
     $('#note-title').after(b);
   }
-  const s = note && note.shared;
+  const s = note && (note.shared || note.live);
   b.hidden = !s;
   document.body.classList.toggle('sh-readonly', shRO());
   $('#note-title').readOnly = shRO();
   if (!s) return;
   b.className = 'sh-badge ' + s.role + (s.gone ? ' gone' : '');
   b.textContent = s.gone ? '⚠︎ Freigabe beendet' : s.role === 'read' ? '👁 Nur lesen' : s.role === 'edit' ? '✏️ Gemeinsam' : '👥 Geteilt';
+  // Live-Notizen: wer gerade mit dabei ist
+  if (note.live && !s.gone && typeof lv !== 'undefined' && lv.here.length) b.textContent += ` · ${lv.here.length} da`;
 }
 window.addEventListener('noteopen', () => setTimeout(() => { shBadge(); shPull(false); }, 0));
 
 // ---- Teilen-Fenster ----
 async function shDialog() {
   const n = note;
-  if (!shCanShare(n)) return toast('Teilen geht bei Personenkonstellationen und Vergleichen');
+  if (!shCanShare(n)) return toast('Diese Notiz lässt sich nicht teilen');
+  if (!SH_KINDS[n.kind] && typeof lvDialog === 'function') return lvDialog();
   let dlg = $('#sh-dlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'sh-dlg'; document.body.append(dlg); dlg.addEventListener('click', shClick); }
   shRender();

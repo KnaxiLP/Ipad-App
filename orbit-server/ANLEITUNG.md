@@ -266,3 +266,18 @@ Seitenbilder und Einstellungen auf diesem Server sichern – mit Versionen zum Z
 - Alte Versionen werden automatisch ausgedünnt (die letzten 10, dann je Tag/Woche/Monat eine).
 - Wird ein Konto gelöscht, wird seine Cloud-Sicherung mitgelöscht.
 - Beim Start steht im Log: `Cloud-Sicherung: an`.
+
+## Live-Notizen (livenotes.py)
+
+Notizen lassen sich in der App über „… → Teilen & gemeinsam schreiben“ freigeben. Es gibt zwei
+Links: „Nur lesen“ und „Mitbearbeiten“. Zum Öffnen braucht man **kein Konto** – nur den Link.
+Mehrere Leute schreiben gleichzeitig; fremde Striche erscheinen nach etwa einer halben Sekunde.
+
+- Daten: `orbit-live.db` neben `orbit-data.json` (nur für den Dienst lesbar), täglich nach
+  `backups/orbit-live-JJJJ-MM-TT.db` gesichert (die letzten 7 bleiben).
+- Die Links selbst stehen nirgends auf dem Server, nur ihre Prüfsummen. „Neu“ in der App macht
+  einen Link ungültig, „Freigabe beenden“ löscht die Notiz vom Server (die Notiz auf den Geräten bleibt).
+- Grenzen: 200 freigegebene Notizen je Person, 400 MB je Notiz (inkl. PDF-Seiten), 5 GB Plattenreserve.
+- Live-Notizen sind **nicht** Ende-zu-Ende verschlüsselt – der Server muss sie lesen können, damit
+  andere ohne Konto mitschreiben können.
+- Beim Start steht im Log: `Live-Notizen: an`.

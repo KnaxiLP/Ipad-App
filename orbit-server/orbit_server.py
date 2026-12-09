@@ -53,6 +53,12 @@ try:
     ACC = Accounts(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'orbit-accounts.db'))
 except ImportError:
     ACC = None
+# Live-Notizen (livenotes.py) – gemeinsam schreiben, auch ohne Konto (nur mit Link)
+try:
+    from livenotes import Live, LiveError, LIMITS as LIVE_LIMITS
+    LIVE = Live(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'orbit-live.db'))
+except ImportError:
+    LIVE = None
 # Cloud-Sicherung (cloud.py) – nur zusammen mit Konten
 try:
     from cloud import Cloud, CloudError
@@ -277,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not parts or parts[0] != 'api':
                 raise ApiError(404, 'Nicht gefunden')
+            if len(parts) >= 2 and parts[1] == 'live':
+                return self.live_route(method, parts[2:], parse_qs(url.query))
             if parts[1:3] == ['account', 'member']:
                 return self.account_member(method)
             if len(parts) >= 2 and parts[1] == 'account':
@@ -314,6 +322,43 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:      # noqa: BLE001 – Server soll weiterlaufen
             print('Fehler:', repr(e))
             self.reply(500, {'error': 'Serverfehler'})
+
+    # ---------- Live-Notizen ----------
+    def live_route(self, method, p, query):
+        if not LIVE:
+            raise ApiError(501, 'Live-Notizen sind auf diesem Server nicht eingerichtet')
+        q = lambda k, d='': (query.get(k) or [d])[0]
+        who = (self.headers.get('X-Orbit-Member', ''), self.headers.get('X-Orbit-Token', ''), q('t'))
+        try:
+            if p == [] and method == 'POST':
+                b = self.body()
+                mid, mtoken, name = member_in(b)
+                return self.reply(201, LIVE.create(mid, mtoken, name, b))
+            if not p:
+                raise ApiError(404, 'Nicht gefunden')
+            did, rest = p[0], p[1:]
+            if rest == [] and method == 'GET':
+                try:
+                    since, wait = int(q('since', '0') or 0), int(q('wait', '0') or 0)
+                except ValueError:
+                    raise ApiError(400, 'since ungültig')
+                return self.reply(200, LIVE.changes(did, who, since, q('cid')[:40], q('name')[:40], max(0, wait)))
+            if rest == ['ops'] and method == 'POST':
+                return self.reply(200, LIVE.ops(did, who, self.body(LIVE_LIMITS['ops_body'])))
+            if len(rest) == 2 and rest[0] == 'blob' and method == 'PUT':
+                n = self.raw_len()
+                if n is not None and n > LIVE_LIMITS['blob']:
+                    raise ApiError(413, 'Seitenbild zu groß')
+                return self.reply(200, LIVE.put_blob(did, who, rest[1], self.read_raw(LIVE_LIMITS['blob'])))
+            if len(rest) == 2 and rest[0] == 'blob' and method == 'GET':
+                return self.reply_bytes(200, LIVE.get_blob(did, who, rest[1]))
+            if rest == ['links'] and method == 'POST':
+                return self.reply(200, LIVE.links(did, who, self.body().get('which')))
+            if rest == [] and method == 'DELETE':
+                return self.reply(200, LIVE.delete(did, who))
+        except LiveError as e:
+            return self.reply(e.status, {'error': e.msg})
+        raise ApiError(404, 'Nicht gefunden')
 
     # ---------- Klassen am Konto ----------
     # Jedes Konto hat EINE Klassen-Kennung (wie sonst ein Gerät). Meldet man sich auf einem Gerät an,
@@ -607,4 +652,5 @@ if __name__ == '__main__':
     print(f'Orbit-Server läuft auf Port {PORT} · Daten: {DATA} · erlaubt: {", ".join(ORIGINS)}')
     print('Konten:', 'aus (accounts.py fehlt)' if not ACC else ('an, Mailversand ' + ('bereit' if ACC.mail.ready else 'NICHT eingerichtet (orbit-mail.conf)')))
     print('Cloud-Sicherung:', 'an' if CLOUD else 'aus (cloud.py fehlt)')
+    print('Live-Notizen:', 'an' if LIVE else 'aus (livenotes.py fehlt)')
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()
