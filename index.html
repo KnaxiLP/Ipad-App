@@ -16,6 +16,8 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
+  <!-- Farbthema und Hell/Dunkel sofort setzen (sonst blitzt kurz das Standard-Blau auf) -->
+  <script>try { var d = document.documentElement, t = JSON.parse(localStorage.getItem('theme') || '"auto"'); d.dataset.palette = JSON.parse(localStorage.getItem('palette') || '"orbit"'); if (t !== 'auto') d.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
   <div class="app">

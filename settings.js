@@ -24,9 +24,25 @@ function applyTheme(v) {
   else document.documentElement.dataset.theme = v;
 }
 
+// Farbthemen: Name, Akzent + Verlaufsfarbe (hell), Akzent + Verlaufsfarbe (dunkel) – Farben selbst in style.css
+const PALETTES = {
+  orbit: ['Orbit-Blau', '#1f4e9e', '#4f8ff7', '#4a80e8', '#2a4f9c'],
+  ocean: ['Ozean', '#0b6e80', '#2ec4d6', '#1592a6', '#0b5563'],
+  forest: ['Wald', '#1f7a45', '#4cc38a', '#2f9656', '#1b5c35'],
+  sunset: ['Sonnenuntergang', '#c2531c', '#f5a524', '#d9682f', '#8f3a14'],
+  lavender: ['Lavendel', '#6b3fc9', '#b07cf5', '#8a5ce6', '#4a2a91'],
+  blossom: ['Kirschblüte', '#b8336e', '#f58bb5', '#d04c86', '#7d2350'],
+  night: ['Mitternacht', '#3f42b8', '#8b7cf6', '#6a6fe6', '#2e2f8a'],
+  graphite: ['Graphit', '#3a3f47', '#8a94a3', '#7d8693', '#363b43']
+};
+function applyPalette(v) {
+  document.documentElement.dataset.palette = PALETTES[v] ? v : 'orbit';
+}
+
 const SETTINGS = [
   { title: 'Allgemein', items: [
     { label: 'Design', key: 'theme', def: 'auto', opts: [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], apply: applyTheme },
+    { label: 'Farbthema', hint: 'Farben der ganzen App – hell und dunkel', key: 'palette', def: 'orbit', palette: true, apply: applyPalette },
     { label: 'Beim Öffnen', key: 'startView', def: 'last', opts: [['last', 'Zuletzt'], ['home', 'Start'], ['notes', 'Notizen']] }
   ] },
   { title: 'Stift & Schreiben', items: [
@@ -78,7 +94,23 @@ function renderSettings() {
       label.innerHTML = `<span>${it.label}</span>` + (it.hint ? `<span class="muted small-text">${it.hint}</span>` : '');
       row.append(label);
       const v = settingsValue(it);
-      if (it.opts) {
+      if (it.palette) {
+        // Farbmuster statt Wörter; im Dunkelmodus die dunklen Farben zeigen
+        row.classList.add('palette-row');
+        const dark = matchMedia('(prefers-color-scheme: dark)').matches ? document.documentElement.dataset.theme !== 'light' : document.documentElement.dataset.theme === 'dark';
+        const grid = document.createElement('div');
+        grid.className = 'palette-grid';
+        for (const [key, [name, a, b, da, db]] of Object.entries(PALETTES)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'palette-opt' + (key === v ? ' active' : '');
+          btn.dataset.palette = key;
+          btn.innerHTML = `<span class="palette-dot" style="background: linear-gradient(135deg, ${dark ? da : a}, ${dark ? db : b})"></span><span>${name}</span>`;
+          btn.addEventListener('click', () => settingsSet(it, key));
+          grid.append(btn);
+        }
+        row.append(grid);
+      } else if (it.opts) {
         const seg = document.createElement('div');
         seg.className = 'segmented small-seg';
         for (const [val, text] of it.opts) {

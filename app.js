@@ -2,6 +2,7 @@
 try {
   const th = JSON.parse(localStorage.getItem('theme') || '"auto"');
   if (th !== 'auto') document.documentElement.dataset.theme = th;
+  document.documentElement.dataset.palette = JSON.parse(localStorage.getItem('palette') || '"orbit"');
 } catch {}
 
 // Funktionen, die vor einem Update/Neuladen offene Änderungen speichern
@@ -61,7 +62,7 @@ function updateThemeColor() {
   const m = document.getElementById('theme-color');
   if (c && m && m.content !== c) m.content = c;
 }
-new MutationObserver(updateThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(updateThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
 new MutationObserver(updateThemeColor).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateThemeColor);
 
