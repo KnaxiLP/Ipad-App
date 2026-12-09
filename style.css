@@ -1088,9 +1088,12 @@ body[data-note-tool="graph"] .pages .page-live { cursor: crosshair; }
     /* Notiz-Übersicht liegt als Vollbild über allem – eigener Streifen in Farbe ihrer Kopfzeile */
     .edge-band.lib-band { background: var(--card); }
     /* Kopfleisten beginnen unter dem Streifen (Statusleiste + 12 px) */
-    /* Kopfleisten selbst ganz oben festsetzen (zweite Absicherung, falls der Streifen nicht greift) */
-    .gn-top { padding-top: calc(14px + env(safe-area-inset-top)); position: sticky; top: 0; }
-    dialog.library .lib-head { padding-top: calc(14px + env(safe-area-inset-top)); position: sticky; top: 0; z-index: 2; }
+    /* Notizen und Notiz-Übersicht: Hier ist die KOPFLEISTE selbst das feste Element ganz oben (sie reicht
+       bis über die Statusleiste). Mit dem schmalen Streifen darüber malte das iPad unter ihm einen weichen
+       Unschärfe-Übergang über den Titel. Darum dort kein Streifen – Safari findet direkt die Leiste. */
+    body[data-view="notes"] .edge-top:not(.lib-band), dialog.library .edge-band.lib-band { display: none; }
+    .gn-top { padding-top: calc(8px + env(safe-area-inset-top)); position: sticky; top: 0; }
+    dialog.library .lib-head { padding-top: calc(8px + env(safe-area-inset-top)); position: sticky; top: 0; z-index: 2; }
   }
 }
 
