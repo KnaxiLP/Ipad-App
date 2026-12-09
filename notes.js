@@ -158,7 +158,9 @@ loadToolSize();
 const saveToolSizes = () => store.set('toolSizes', toolSizes);
 // Radius des Radierers – auch beim Radieren mit der Stifttaste gilt die Radierer-Stärke
 const eraserR = () => { const t = toolSizes.eraser; return ERASER_RADIUS * Math.max(0.6, Math.min(t.slots[t.sel] || 2.5, 6)); };
-let markerStraight = store.get('markerStraight', false);     // Textmarker zieht gerade Linien
+let markerStraight = store.get('markerStraight', false);
+const lassoKinds = { ink: true, img: true, txt: true, ...store.get('lassoKinds', {}) };   // was das Lasso erfasst
+let laserMode = store.get('laserMode', 'trail');           // Laserpointer: 'trail' Spur, 'dot' Punkt     // Textmarker zieht gerade Linien
 let eraseMarkerOnly = store.get('eraseMarkerOnly', false);   // Radierer löscht nur Textmarker
 const textFs = (sz) => TEXT_SIZES[sz] || Math.max(10, Math.min(90, Math.round(18 * Math.sqrt(sz))));
 let fingerDraw = store.get('fingerDraw', true);
@@ -2558,6 +2560,33 @@ function renderColors() {
   g.classList.remove('invisible');
   if (typeof penFavs !== 'undefined') renderFavs();
   if (tool === 'snote') return renderSnBar(g);
+  if (tool === 'lasso') {
+    // Lasso-Optionen (wie Goodnotes): was beim Einkreisen mitgenommen wird
+    [['ink', 'Schrift'], ['img', 'Bilder'], ['txt', 'Text']].forEach(([k, label]) => {
+      const b = document.createElement('button');
+      b.className = 'tool erase-mode lasso-kind' + (lassoKinds[k] ? ' active' : '');
+      b.textContent = label;
+      b.title = 'Lasso erfasst ' + label;
+      b.addEventListener('click', () => {
+        if (lassoKinds[k] && Object.values(lassoKinds).filter(Boolean).length === 1) return toast('Mindestens eins muss an bleiben');
+        lassoKinds[k] = !lassoKinds[k];
+        store.set('lassoKinds', lassoKinds);
+        renderColors();
+      });
+      g.append(b);
+    });
+    return;
+  }
+  if (tool === 'laser') {
+    [['trail', 'Spur'], ['dot', 'Punkt']].forEach(([m, label]) => {
+      const b = document.createElement('button');
+      b.className = 'tool erase-mode' + (laserMode === m ? ' active' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => { laserMode = m; store.set('laserMode', m); renderColors(); });
+      g.append(b);
+    });
+    return;
+  }
   if (tool === 'eraser') {
     // Beim Radierer: Auswahl ganzer Strich / Teil (gleiche Höhe wie die Farben)
     [['stroke', 'Ganz', 'Ganze Striche löschen'], ['part', 'Teil', 'Nur das Stück unter dem Radierer löschen']].forEach(([m, label, hint]) => {
@@ -3958,6 +3987,7 @@ function lassoUp(e) {
   // Strich gehört dazu, wenn mindestens die Hälfte seiner Punkte im Lasso liegt;
   // Text und Bilder, wenn ihre Mitte drin liegt
   const items = note.pages[l.page].strokes.filter((s) => {
+    if (!lassoKinds[s.tool === 'image' ? 'img' : s.tool === 'text' || s.tool === 'math' ? 'txt' : 'ink']) return false;   // Lasso-Optionen
     if (s.tool === 'image' || s.tool === 'text' || s.tool === 'math') {
       const b = itemBounds(s);
       return inPoly(l.pts, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
@@ -6328,7 +6358,7 @@ window.appFlush.push(async () => { commitEditor(); await flushNoteSave(); });
 // Antippen wählt es, nochmal antippen (oder ▾) öffnet die Gruppe. Die Original-Knöpfe wandern ins Menü.
 const TOOL_GROUPS = [
   ['write', 'Schreiben', [['[data-tool="pen"]', 'Füller'], ['[data-tool="ball"]', 'Kugelschreiber'], ['[data-tool="brush"]', 'Pinsel'], ['[data-tool="text"]', 'Text']]],
-  ['pick', 'Auswählen', [['[data-tool="lasso"]', 'Lasso'], ['[data-tool="select"]', 'Pfeil'], ['#image-insert', 'Bild einfügen']]],
+  ['pick', 'Auswählen', [['[data-tool="lasso"]', 'Lasso'], ['[data-tool="select"]', 'Pfeil'], ['[data-tool="laser"]', 'Laserpointer'], ['#image-insert', 'Bild einfügen']]],
   ['math', 'Mathe', [['[data-tool="math"]', 'Formel'], ['[data-tool="coord"]', 'Koordinatensystem'], ['[data-tool="graph"]', 'Kurve'], ['#ruler-toggle', 'Lineal']]]
 ];
 let tgLast = store.get('tgLast', {});
@@ -6468,3 +6498,79 @@ renderSnPdf();
     t = setTimeout(() => ind.classList.remove('on'), 1100);
   }, { passive: true });
 }
+
+// ---------- Laserpointer (wie Goodnotes) ----------
+// Leuchtend rote Spur, die nach knapp einer Sekunde verblasst (oder nur ein Punkt) – zum Zeigen beim
+// Erklären/Präsentieren. Wird nie gespeichert. Läuft vor allen anderen Werkzeugen (Erfassungsphase).
+const laser = { cv: null, pts: [], id: null, raf: 0, upAt: 0 };
+function laserCanvas() {
+  if (!laser.cv) { laser.cv = document.createElement('canvas'); laser.cv.className = 'laser-cv'; document.body.append(laser.cv); }
+  const c = laser.cv, d = Math.min(2, devicePixelRatio || 1), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return c;
+}
+function laserFrame() {
+  const c = laserCanvas(), ctx = c.getContext('2d'), d = c.width / innerWidth, now = performance.now();
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  const life = 900, held = laser.id !== null;
+  laser.pts = laser.pts.filter((p, i) => now - p.t < life || (held && i === laser.pts.length - 1));
+  const P = laser.pts;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (laserMode === 'trail' && P.length > 1) {
+    for (let i = 1; i < P.length; i++) {
+      const a = Math.max(0, 1 - (now - P[i].t) / life);
+      ctx.strokeStyle = `rgba(255, 59, 48, ${a})`;
+      ctx.shadowColor = `rgba(255, 59, 48, ${a})`;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3 + 3 * a;
+      ctx.beginPath();
+      ctx.moveTo(P[i - 1].x, P[i - 1].y);
+      ctx.lineTo(P[i].x, P[i].y);
+      ctx.stroke();
+    }
+  }
+  const last = P[P.length - 1];
+  if (last && (held || now - laser.upAt < 350)) {
+    const a = held ? 1 : 1 - (now - laser.upAt) / 350;
+    ctx.shadowColor = `rgba(255, 59, 48, ${a})`;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = `rgba(255, 70, 60, ${a})`;
+    ctx.beginPath(); ctx.arc(last.x, last.y, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * a})`;
+    ctx.beginPath(); ctx.arc(last.x, last.y, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  laser.raf = P.length || held ? requestAnimationFrame(laserFrame) : 0;
+  if (!laser.raf) ctx.clearRect(0, 0, innerWidth, innerHeight);
+}
+function laserAdd(e) {
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  for (const ev of evs.length ? evs : [e]) laser.pts.push({ x: ev.clientX, y: ev.clientY, t: performance.now() });
+  if (laser.pts.length > 600) laser.pts.splice(0, laser.pts.length - 600);
+  if (!laser.raf) laser.raf = requestAnimationFrame(laserFrame);
+}
+pagesBox.addEventListener('pointerdown', (e) => {
+  if (tool !== 'laser' || laser.id !== null) return;
+  if (e.pointerType === 'touch' && (!fingerDraw || !e.isPrimary)) return;     // Finger scrollt / zweiter Finger zoomt
+  e.preventDefault();
+  e.stopPropagation();
+  laser.id = e.pointerId;
+  try { pagesBox.setPointerCapture(e.pointerId); } catch {}
+  laserAdd(e);
+}, true);
+pagesBox.addEventListener('pointermove', (e) => {
+  if (tool !== 'laser' || e.pointerId !== laser.id) return;
+  e.preventDefault();
+  e.stopPropagation();
+  laserAdd(e);
+}, true);
+const laserUp = (e) => {
+  if (e.pointerId !== laser.id) return;
+  e.stopPropagation();
+  laser.id = null;
+  laser.upAt = performance.now();
+  if (!laser.raf) laser.raf = requestAnimationFrame(laserFrame);
+};
+pagesBox.addEventListener('pointerup', laserUp, true);
+pagesBox.addEventListener('pointercancel', laserUp, true);

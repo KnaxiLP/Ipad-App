@@ -198,7 +198,7 @@ function ppSync() {
   (tool === 'marker' ? PP_MARKER_PRESETS : PP_PEN_PRESETS).forEach((c) => pre.append(ppSwatch(c, c.toLowerCase() === cur.toLowerCase())));
   const rec = pp.querySelector('#pp-recent');
   rec.innerHTML = '';
-  ppRecent.forEach((c) => rec.append(ppSwatch(c, c.toLowerCase() === cur.toLowerCase())));
+  ppRecent.slice(0, 6).forEach((c) => rec.append(ppSwatch(c, c.toLowerCase() === cur.toLowerCase())));     // eine Reihe
   rec.hidden = pp.querySelector('#pp-recent-l').hidden = !ppRecent.length;
   // Stärke
   const sl = pp.querySelector('#pp-size');
@@ -338,13 +338,16 @@ pp.querySelector('#pp-fold').addEventListener('click', () => {
 
 // ---------- Verschieben ----------
 let ppPos = store.get('ppPos', null);
+// Panel immer ganz auf dem Bildschirm: passt es, rückt es so weit hoch wie nötig; ist es höher als der
+// Bildschirm, wird es begrenzt und lässt sich darin scrollen
 function ppClamp() {
-  const w = pp.offsetWidth, h = pp.offsetHeight;
+  const w = pp.offsetWidth, full = pp.scrollHeight;
   let x = parseFloat(pp.style.left) || 0, y = parseFloat(pp.style.top) || 0;
   x = Math.max(4, Math.min(innerWidth - w - 4, x));
-  y = Math.max(4, Math.min(innerHeight - Math.min(h, 60) - 4, y));
+  y = full <= innerHeight - 8 ? Math.max(4, Math.min(innerHeight - full - 4, y)) : 4;
   pp.style.left = x + 'px';
   pp.style.top = y + 'px';
+  pp.style.maxHeight = innerHeight - y - 4 + 'px';
 }
 pp.querySelector('.pp-head').addEventListener('pointerdown', (e) => {
   if (e.target.closest('button')) return;

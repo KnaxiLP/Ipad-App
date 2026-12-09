@@ -1368,8 +1368,9 @@ dialog.library[open] { display: flex; }
 .pen-panel {
   position: fixed; z-index: 60; width: 268px; max-height: calc(100dvh - 16px); overflow: auto;
   background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 18px;
-  box-shadow: 0 14px 44px rgba(0, 0, 0, .28); touch-action: none; -webkit-user-select: none; user-select: none;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, .28); touch-action: pan-y; overscroll-behavior: contain; -webkit-user-select: none; user-select: none;
 }
+.pen-panel .pp-head, .pen-panel #pp-size { touch-action: none; }
 .pen-panel[hidden] { display: none; }
 .pen-panel.opening { animation: pp-out .22s cubic-bezier(.2, .9, .3, 1.15); }
 @keyframes pp-out { from { transform: scale(.25); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -1880,3 +1881,12 @@ select:not([multiple]) {
   background-repeat: no-repeat !important; background-position: right 12px center !important; background-size: 11px 8px !important;
   padding-right: 32px !important;
 }
+
+/* Laserpointer */
+.laser-cv { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 55; pointer-events: none; }
+body[data-note-tool="laser"] #size-group { visibility: hidden; }
+body[data-note-tool="laser"] .pages .page-live { cursor: crosshair; }
+/* Text-Optionen in der Leiste (Radierer, Lasso, Laser): Breite nach Inhalt, „an“ deutlich sichtbar */
+#color-group .tool.erase-mode { width: auto !important; min-width: 0; padding: 0 9px; margin: 0 1px; border-radius: 9px; color: var(--muted); }
+#color-group .tool.erase-mode.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+body[data-note-tool="lasso"] #size-group, body[data-note-tool="select"] #size-group { visibility: hidden; }
