@@ -1282,7 +1282,8 @@ function roughShape(P) {
     for (let i = 0; i <= 72; i++) { const t = start + (i / 72) * Math.PI * 2; out.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
     return { kind: 'ellipse', pts: out };
   }
-  if (chord > 0.85 * len && maxDistToPoly(P, [a, b]) < chord * 0.15) {
+  const dev = maxDistToPoly(P, [a, b]);
+  if (chord > 0.6 * len && dev < chord * 0.12) {
     const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const snap = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
     if (Math.abs(ang - snap) < (5 * Math.PI) / 180) {
@@ -1291,12 +1292,11 @@ function roughShape(P) {
     }
     return { kind: 'line', pts: along([a, b]) };
   }
-  // Bogen: Kreis durch Anfang, Mitte und Ende
-  const arc = fitArc(P, len);
-  if (arc) return arc;
-  // eckiger Zug (Zickzack, Pfeil …): aus wenigen geraden Stücken, wenn er gut passt
+  // Bogen nur bei deutlich sichtbarer Krümmung (sonst lieber eine Linie, s. o.)
+  if (dev >= chord * 0.12) { const arc = fitArc(P, len); if (arc) return arc; }
+  // eckiger Zug (Zickzack, Pfeil …) mit echten Knicken: aus wenigen geraden Stücken
   const poly = rdp(P, Math.max(5, diag * 0.1));
-  if (poly.length >= 3 && poly.length <= 6 && maxDistToPoly(P, poly) < Math.max(6, diag * 0.1)) return { kind: 'open', pts: along(poly) };
+  if (poly.length >= 3 && poly.length <= 6 && hasCorner(poly) && maxDistToPoly(P, poly) < Math.max(6, diag * 0.1)) return { kind: 'open', pts: along(poly) };
   return null;
 }
 
@@ -1316,7 +1316,7 @@ function fitShape(P) {
     d += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
     if (d > len * 0.06 && d < len * 0.94) inner.push(P[i]);
   }
-  if (chord > 0.75 * len && maxDistToPoly(inner, [a, b]) < Math.max(6, chord * 0.08)) {
+  if (chord > 0.7 * len && maxDistToPoly(inner, [a, b]) < Math.max(8, chord * 0.1)) {
     const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const snap = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
     if (Math.abs(ang - snap) < (5 * Math.PI) / 180) {
@@ -1376,10 +1376,47 @@ function fitShape(P) {
     return null;
   }
 
-  // offener Streckenzug mit 2–3 Abschnitten (z. B. Winkel, Pfeilspitze)
+  // gleichmäßig gekrümmt → Bogen (ein echter Winkel passt nicht auf einen Kreis)
+  if (maxDistToPoly(P, [a, b]) >= chord * 0.12) { const arc = fitArc(P, len); if (arc) return arc; }
+  // offener Streckenzug mit 2–3 Abschnitten (z. B. Winkel, Pfeilspitze) – nur mit echtem Knick
   const poly = rdp(P, eps);
-  if (poly.length >= 3 && poly.length <= 4 && maxDistToPoly(P, poly) < eps * 1.2) return { kind: 'open', pts: along(poly) };
+  if (poly.length >= 3 && poly.length <= 4 && hasCorner(poly) && maxDistToPoly(P, poly) < eps * 1.2) return { kind: 'open', pts: along(poly) };
   return null;
+}
+
+// Hat der Zug einen echten Knick (Winkel unter 150°)? Leichtes Wackeln einer Linie zählt nicht.
+function hasCorner(poly) {
+  for (let i = 1; i < poly.length - 1; i++) {
+    const [ax, ay] = poly[i - 1], [bx, by] = poly[i], [cx, cy] = poly[i + 1];
+    const u = Math.atan2(ay - by, ax - bx), v = Math.atan2(cy - by, cx - bx);
+    let d = Math.abs(u - v);
+    if (d > Math.PI) d = 2 * Math.PI - d;
+    if (d < (150 * Math.PI) / 180) return true;
+  }
+  return false;
+}
+
+// Sieht der Strich überhaupt nach einer Form aus – oder ist es Schrift? Buchstaben sind klein,
+// Schreibschrift dreht sich ständig. Dann beim Stillhalten NICHTS daraus machen.
+const SHAPE_MIN = 45;      // Mindestgröße (Diagonale) in Seiten-Einheiten (Seite = 1000 breit)
+function shapeLike(P) {
+  if (P.length < 3) return false;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, len = 0;
+  P.forEach(([x, y], i) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); if (i) len += Math.hypot(x - P[i - 1][0], y - P[i - 1][1]); });
+  const diag = Math.hypot(x1 - x0, y1 - y0);
+  if (diag < SHAPE_MIN) return false;
+  // Gesamtdrehung entlang des (leicht vereinfachten) Strichs
+  const q = rdp(P, Math.max(2, diag * 0.03));
+  let turn = 0;
+  for (let i = 1; i < q.length - 1; i++) {
+    let d = Math.atan2(q[i + 1][1] - q[i][1], q[i + 1][0] - q[i][0]) - Math.atan2(q[i][1] - q[i - 1][1], q[i][0] - q[i - 1][0]);
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    turn += Math.abs(d);
+  }
+  const a = P[0], b = P[P.length - 1], closed = Math.hypot(b[0] - a[0], b[1] - a[1]) < Math.max(18, len * 0.15);
+  // Form: offen höchstens ~1¼ Umdrehungen (Zickzack, Bogen), geschlossen höchstens ~1½ (Kreis, Vieleck)
+  return turn <= (closed ? 3.1 : 2.6) * Math.PI;
 }
 
 function recognizeShape() {
@@ -1397,6 +1434,7 @@ function recognizeShape() {
   const Q = [P[0]];
   for (let i = 1; i < P.length; i++) if (i === P.length - 1 || Math.hypot(P[i][0] - Q[Q.length - 1][0], P[i][1] - Q[Q.length - 1][1]) >= tol / 3) Q.push(P[i]);
   const QQ = Q.length >= 5 ? Q : P;
+  if (!shapeLike(QQ)) return;          // Buchstabe/Schrift: so lassen
   const shape = fitShape(QQ) || roughShape(QQ);
   if (!shape) return;
   if (p0 > 0) {
