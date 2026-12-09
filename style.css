@@ -1088,8 +1088,9 @@ body[data-note-tool="graph"] .pages .page-live { cursor: crosshair; }
     /* Notiz-Übersicht liegt als Vollbild über allem – eigener Streifen in Farbe ihrer Kopfzeile */
     .edge-band.lib-band { background: var(--card); }
     /* Kopfleisten beginnen unter dem Streifen (Statusleiste + 12 px) */
-    .gn-top { padding-top: calc(14px + env(safe-area-inset-top)); }
-    dialog.library .lib-head { padding-top: calc(14px + env(safe-area-inset-top)); }
+    /* Kopfleisten selbst ganz oben festsetzen (zweite Absicherung, falls der Streifen nicht greift) */
+    .gn-top { padding-top: calc(14px + env(safe-area-inset-top)); position: sticky; top: 0; }
+    dialog.library .lib-head { padding-top: calc(14px + env(safe-area-inset-top)); position: sticky; top: 0; z-index: 2; }
   }
 }
 
@@ -1535,3 +1536,7 @@ body.drop-hint[data-view="notes"] .pages::after {
 /* Live-Notizen: nur lesen → keine Werkzeuge außer Zoom */
 body.sh-readonly #view-notes #toolbar .tool-group:not(.zoom-group) { display: none !important; }
 #sh-dlg .lv-status { min-height: 1.4em; margin: 6px 0 10px; }
+
+/* Rand-Prüfung (Info → „Rand-Prüfung in allen Ansichten“) */
+.edge-live { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 760px; margin: 0; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: #111; color: #9f9; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; pointer-events: none; z-index: 10000; opacity: .92; }
