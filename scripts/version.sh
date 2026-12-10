@@ -28,3 +28,4 @@ esac
 new="$a.$b.$c$pre"
 sed -i "s/^const APP_VERSION = '$cur';/const APP_VERSION = '$new';/" sw.js
 echo "$cur → $new"
+grep -q "v: '$new'" neuigkeiten.js 2>/dev/null || echo "Hinweis: Update-Log – Eintrag für $new oben in neuigkeiten.js ergänzen"

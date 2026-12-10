@@ -1,0 +1,161 @@
+// ---------- Update-Log ----------
+// Bei JEDEM Versionssprung (scripts/version.sh) hier oben einen Eintrag ergänzen – der erste Eintrag
+// ist immer die aktuelle Version (gleich APP_VERSION in sw.js). „neu“ = Funktionen, „fix“ = Fehler behoben.
+// Nach einem Update zeigt die App einmal „Was ist neu“ mit allen Einträgen seit der letzten Version.
+
+const CHANGELOG = [
+  {
+    v: '11.15.0-beta', date: '2026-12-10', title: 'Update-Log',
+    neu: [
+      'Update-Log unter „Info“: was in jeder Version neu ist und welche Fehler behoben wurden',
+      'Nach einem Update erscheint einmal „Was ist neu“'
+    ]
+  },
+  {
+    v: '11.14.0-beta', date: '2026-12-10', title: 'Kalender für Schulaufgaben',
+    neu: [
+      'Schulaufgaben als Monatskalender – oben rechts zwischen „Liste“ und „Kalender“ umschalten',
+      'Prüfungen stehen als farbige Kürzel im Tag (z. B. „SA M“, „Ex E“) in der Farbe des Fachs',
+      'Tag antippen zeigt die Prüfungen mit Stoff – und „＋ Prüfung am … eintragen“ mit fertigem Datum',
+      'Monat wechseln mit ‹ › oder durch Wischen, „Heute“ springt zurück',
+      'Auf schmalen Bildschirmen farbige Punkte statt Kürzel'
+    ]
+  },
+  {
+    v: '11.13.1-beta', date: '2026-12-10', title: 'Seitenleiste nach Fach',
+    neu: [
+      'Hausaufgaben in der Seitenleiste nach Fach – das Fach der offenen Notiz ist vorgewählt (erkannt an Ordner oder Titel)',
+      'Bei „Alle“ nach Fach gruppiert, mit Farbe und Anzahl',
+      'Neue Hausaufgabe direkt im gewählten Fach eintragen',
+      'Notizen in der Seitenleiste wie in der Bibliothek: Ordner oben, gleiche Sortierung'
+    ]
+  },
+  {
+    v: '11.13.0-beta', date: '2026-12-10', title: 'Seitenleiste in Notizen',
+    neu: [
+      'Neue Seitenleiste links: mit dem Finger vom linken Rand reinwischen oder „…“ → Seitenleiste',
+      'Hausaufgaben daneben sehen, abhaken, bearbeiten und neu eintragen',
+      'Eine andere Notiz daneben ansehen – „Öffnen“ tauscht die beiden',
+      'Breite am rechten Rand ziehen; die Notiz rückt zur Seite'
+    ]
+  },
+  {
+    v: '11.12.3-beta', date: '2026-12-10', title: 'Passwort einsetzen',
+    neu: ['Einsetzen-Knopf und Auge zum Anzeigen in allen Passwortfeldern'],
+    fix: ['Passwörter ließen sich auf dem iPad nicht ins Anmeldefeld einsetzen']
+  },
+  {
+    v: '11.12.2-beta', date: '2026-12-10', title: 'Zurück in den Ordner',
+    neu: [
+      'Der Zurück-Pfeil in einer Notiz führt in den Ordner, in dem sie liegt',
+      'Der Knopf „Alle Notizen“ neben dem Pfeil ist weg (der Pfeil macht das jetzt)'
+    ]
+  },
+  {
+    v: '11.12.1-beta', date: '2026-12-10', title: 'Farb-Panel schließt von selbst',
+    neu: [
+      '„Farbe & Stärke“ schließt beim Tippen daneben – mit 📌 bleibt es offen',
+      'Escape schließt das Panel (Tastatur)'
+    ],
+    fix: ['Das ✕ in der Notiz-Übersicht hat ohne offene Notiz eine leere, unbenannte Notiz erzeugt']
+  },
+  {
+    v: '11.12.0-beta', date: '2026-12-10', title: 'Geteilte Links in der App',
+    neu: [
+      'Geteilte Links fragen, ob sie in der App oder im Browser aufgehen sollen (merkbar)',
+      '„Link einfügen“ in der Notiz-Übersicht öffnet einen kopierten Orbit-Link direkt in der App'
+    ]
+  },
+  {
+    v: '11.11.0-beta', date: '2026-12-09', title: 'Laserpointer & Lasso',
+    neu: [
+      'Laserpointer zum Zeigen (Spur oder Punkt) – verschwindet von selbst, wird nicht gespeichert',
+      'Lasso-Optionen: nur Schrift, nur Bilder oder nur Text auswählen'
+    ],
+    fix: [
+      'Das Panel „Farbe & Stärke“ war unten abgeschnitten',
+      'Bilder in Live-Notizen kamen bei den anderen nicht an'
+    ]
+  },
+  {
+    v: '11.10.0-beta', date: '2026-12-09', title: 'Stifte wie in Goodnotes',
+    neu: [
+      'Jedes Werkzeug merkt sich seine eigene Stärke (Stift, Marker, Radierer)',
+      'Neuer Pinselstift mit Strichstärke nach Druck',
+      'Marker und Radierer als eigene Knöpfe, gerade Marker-Linien',
+      'Radierer: „Ganz“, „Teil“ oder „Nur Marker“'
+    ]
+  },
+  {
+    v: '11.9.0-beta', date: '2026-12-09', title: 'Oberfläche näher an Goodnotes',
+    neu: [
+      'Das „…“-Menü ist jetzt ein übersichtliches Menü mit Abschnitten und Symbolen',
+      'Seitenanzeige beim Blättern (z. B. „3 / 12“)',
+      'Ordner in der Bibliothek als Kacheln',
+      'Schönere Auswahlfelder und überarbeitete Seitenübersicht'
+    ],
+    fix: ['Schwarz war im Dunkelmodus als gewählte Farbe kaum zu sehen']
+  }
+];
+
+const clEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clDate = (iso) => new Date(iso + 'T00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+const clVer = (v) => (typeof niceVersion === 'function' ? niceVersion(v) : v);
+function clEntry(e, open) {
+  const li = (arr, cls, label) => (arr && arr.length ? `<div class="cl-sec ${cls}"><span class="cl-tag">${label}</span><ul>${arr.map((t) => `<li>${clEsc(t)}</li>`).join('')}</ul></div>` : '');
+  return `<details class="cl-entry"${open ? ' open' : ''}><summary><span class="cl-v">${clEsc(clVer(e.v))}</span><b>${clEsc(e.title)}</b><small>${clDate(e.date)}</small></summary>` +
+    li(e.neu, 'neu', 'Neu') + li(e.fix, 'fix', 'Behoben') + '</details>';
+}
+
+// Fenster: alle Updates – oder nur die seit dem letzten Mal („Was ist neu“)
+let clDlg = null;
+function clShow(entries, title) {
+  if (!clDlg) {
+    clDlg = document.createElement('dialog');
+    clDlg.id = 'cl-dialog';
+    document.body.append(clDlg);
+    clDlg.addEventListener('click', (e) => {
+      if (e.target.closest('[data-clclose]')) clDlg.close();
+      if (e.target.closest('[data-clall]')) clShow(CHANGELOG, 'Update-Log');
+      const r = clDlg.getBoundingClientRect();
+      if (e.target === clDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) clDlg.close();
+    });
+  }
+  const all = entries === CHANGELOG;
+  clDlg.innerHTML = `<h3>${clEsc(title)}</h3><div class="cl-list">${entries.map((e, i) => clEntry(e, all ? i === 0 : true)).join('')}</div>` +
+    `<div class="dlg-actions">${all ? '' : '<button type="button" class="btn link" data-clall>Alle Updates</button>'}<span class="spacer"></span><button type="button" class="btn primary" data-clclose autofocus>${all ? 'Fertig' : 'Los geht’s'}</button></div>`;
+  if (!clDlg.open) clDlg.showModal();
+  clDlg.querySelector('.cl-list').scrollTop = 0;
+}
+
+// Info-Seite: neuestes Update ausgeklappt, darunter „Alle Updates“
+function clRenderInfo() {
+  const box = document.getElementById('cl-latest');
+  if (!box) return;
+  box.innerHTML = clEntry(CHANGELOG[0], true);
+}
+document.getElementById('cl-all')?.addEventListener('click', () => clShow(CHANGELOG, 'Update-Log'));
+clRenderInfo();
+
+// Nach einem Update einmal zeigen, was neu ist (nicht beim allerersten Start)
+(() => {
+  const cur = CHANGELOG[0].v, seen = store.get('clSeen', null);
+  if (seen === cur) return;
+  store.set('clSeen', cur);
+  let fresh;
+  if (seen) {
+    const i = CHANGELOG.findIndex((e) => e.v === seen);
+    fresh = CHANGELOG.slice(0, i < 0 ? 3 : i);
+  } else {
+    // vor dem Update-Log gab es keine Merkstelle: Wer schon Daten hat, sieht die aktuelle Version
+    const used = ['todos', 'exams', 'noteFolders', 'notePaper', 'account', 'palette'].some((k) => localStorage.getItem(k) != null);
+    fresh = used ? CHANGELOG.slice(0, 1) : [];
+  }
+  if (!fresh.length) return;
+  const tryShow = (n = 0) => {
+    // nicht über einen offenen Dialog oder einen gerade geöffneten Link legen
+    if (document.querySelector('dialog[open]') || window.linkGate) { if (n < 20) setTimeout(() => tryShow(n + 1), 1500); return; }
+    clShow(fresh, fresh.length === 1 ? `Neu in Version ${clVer(cur)}` : 'Neu seit deinem letzten Update');
+  };
+  setTimeout(tryShow, 1200);
+})();
