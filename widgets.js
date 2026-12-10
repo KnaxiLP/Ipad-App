@@ -468,8 +468,7 @@ window.addEventListener('viewchange', (e) => { if (e.detail === 'home') { wForge
 setInterval(() => { if (!document.hidden) wRefresh(); }, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wRefresh(); });
 $('#w-customize').addEventListener('click', () => {
-  showView('settings');
-  setTimeout(() => { const s = $('#widget-settings'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  openSettings('home');
 });
 
 // ---------- Einstellungen ----------

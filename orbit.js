@@ -240,7 +240,7 @@ function renderOrbit() {
   $('#orbit-status').textContent = orbitReady() && orbitClasses.length ? orbitStatus : '';
   if (!orbitReady()) {
     box.innerHTML = '<div class="card ut-empty"><p><b>Klassen-Server verbinden</b></p><p class="muted">Mit dem Orbit-Server (z. B. auf einem Raspberry Pi) könnt ihr als Klasse Hausaufgaben und Schulaufgaben teilen. Trag in den Einstellungen die Adresse des Servers ein.</p><button type="button" class="btn primary" id="orbit-to-settings">Zu den Einstellungen</button></div>';
-    $('#orbit-to-settings').addEventListener('click', () => { showView('settings'); setTimeout(() => $('#orbit-settings').scrollIntoView({ block: 'start' }), 50); });
+    $('#orbit-to-settings').addEventListener('click', () => openSettings('class'));
     return;
   }
   let html = '';

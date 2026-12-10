@@ -5,6 +5,17 @@
 
 const CHANGELOG = [
   {
+    v: '11.19.0-beta', date: '2026-12-10', title: 'Übersichtliche Einstellungen',
+    neu: [
+      'Einstellungen als Übersicht mit Kategorien (Konto, Darstellung, Startseite, Stift, Werkzeugleiste, Papier & Text, Stundenplan, Klasse) – jede öffnet eine eigene Seite',
+      'Farbthema als kompakte Reihe Farbpunkte statt großer Kacheln',
+      'Textfelder mit jedem Stift oder dem Finger antippen = bearbeiten (nur Tippen – Schreiben und Scrollen bleiben wie immer)',
+      'Textfelder löschen: Papierkorb in der Format-Leiste (Rückgängig holt es zurück)',
+      'Seitenleiste: Notizen dort auch sortieren (gleiche Sortierung wie in der Bibliothek)'
+    ],
+    fix: ['Die Seitenübersicht war oben am iPad-Rand abgeschnitten']
+  },
+  {
     v: '11.18.0-beta', date: '2026-12-10', title: 'Textfelder verschieben & Aufgaben bearbeiten',
     neu: [
       'Textfelder beim Schreiben am Rand oder am blauen Griff oben anfassen und verschieben',

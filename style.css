@@ -841,7 +841,7 @@ body[data-note-tool="snote"] .pages .page-live { cursor: crosshair; }
 #view-notes { position: relative; }
 .page-overview { position: absolute; left: 0; right: 0; bottom: 0; top: 0; z-index: 7; background: var(--canvas-bg); display: flex; flex-direction: column; }
 .page-overview[hidden] { display: none; }
-.po-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--bar-bg); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.po-head { display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 12px calc(16px + env(safe-area-inset-left)); background: var(--bar-bg); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .po-head .spacer { flex: 1; }
 .po-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; padding: 18px; align-content: start; }
 .po-item { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -2242,3 +2242,31 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 .todo-text { cursor: text; }
 .todo-edit, .w-tx .todo-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 4px 8px; margin: -5px 0; border: 1px solid var(--accent); border-radius: 8px; background: var(--card); color: var(--text); outline: none; }
 .w-checks .w-tx { cursor: text; }
+
+/* Seitenleiste: Suche + Sortierung in einer Zeile */
+.sl-tools { display: flex; gap: 6px; margin: 4px 0 10px; }
+.sl-tools .sl-search { flex: 1; min-width: 0; margin: 0; }
+.sl-sort { flex: none; max-width: 46%; font: inherit; font-size: 14px; padding: 8px 26px 8px 10px; border: 1px solid var(--border); border-radius: 10px; background-color: var(--card); color: var(--text); }
+.text-bar button[data-act="delete"] .ico { width: 18px; height: 18px; fill: none; stroke: #ff6b6b; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+
+/* ---------- Einstellungen: Übersicht + Unterseiten ---------- */
+.set-header { position: relative; }
+.set-back { display: block; margin: 4px 0 -2px -2px; padding: 4px 2px; }
+.set-cats { margin-top: 16px; }
+.set-cat { display: flex; align-items: center; gap: 14px; width: 100%; padding: 11px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.set-cat + .set-cat { border-top: 1px solid var(--border); }
+.set-cat:active { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.set-cat-ico { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #fff; }
+.set-cat-ico .ico { width: 19px; height: 19px; }
+.set-cat-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.set-cat-t b { font-weight: 500; font-size: 16px; }
+.set-cat-t small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-cat-chev { flex: none; color: var(--muted); font-size: 22px; line-height: 1; }
+.set-page > div:first-child > .list-group:first-child, .set-page > div:first-child > .set-note:first-child { margin-top: 16px; }
+[data-solo] > .set-title:first-child { display: none; }
+[data-solo] > .set-title:first-child + * { margin-top: 16px; }
+/* Farbthema: eine Reihe Farbpunkte statt großer Kacheln */
+.palette-row { flex-direction: row !important; align-items: center !important; }
+.palette-dots { display: flex; flex-wrap: wrap; gap: 8px; flex: 0 1 auto; }
+.palette-pick { width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
+.palette-pick.active { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }

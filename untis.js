@@ -275,7 +275,7 @@ function renderUntis() {
     : wk ? `Stand: ${new Date(wk.at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
   if (!untisReady()) {
     box.innerHTML = '<div class="card ut-empty"><p><b>Untis verbinden</b></p><p class="muted">Trage in den Einstellungen deine WebUntis-Zugangsdaten und die Proxy-Adresse ein. Danach erscheint hier dein Stundenplan und bleibt automatisch aktuell.</p><button type="button" class="btn primary" id="untis-to-settings">Zu den Einstellungen</button></div>';
-    $('#untis-to-settings').addEventListener('click', () => { showView('settings'); setTimeout(() => $('#untis-settings').scrollIntoView({ block: 'start' }), 50); });
+    $('#untis-to-settings').addEventListener('click', () => openSettings('untis'));
     return;
   }
   if (!wk) { box.innerHTML = `<div class="card ut-empty muted">${untisBusy ? 'Stundenplan wird geladen …' : 'Für diese Woche ist noch nichts geladen.'}</div>`; return; }

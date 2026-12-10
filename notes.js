@@ -1521,6 +1521,35 @@ function textAt(i, x, y) {
   return -1;
 }
 
+// Mit jedem Stift (oder dem Finger) kurz in ein Textfeld tippen = Textfeld bearbeiten.
+// Nur ein echter Tipp: Ziehen/Scrollen/Schreiben bleibt wie immer, der Tipp-Punkt wird verworfen.
+let textTap = null;
+const TEXT_TAP_TOOLS = new Set(['pen', 'ball', 'brush', 'marker']);
+function textTapDown(e, canvas) {
+  textTap = null;
+  if (editor || !note || note.kind || (typeof shRO === 'function' && shRO())) return;
+  if (window.noteTool === 'text') return;                      // das Text-Werkzeug macht das schon selbst
+  if (!TEXT_TAP_TOOLS.has(window.noteTool) && e.pointerType !== 'touch') return;
+  if (e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2))) return;   // Radierer-Ende
+  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
+  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
+  const k = textAt(i, x, y);
+  if (k < 0) return;
+  textTap = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t: performance.now(), i, x, y, ref: note.pages[i].strokes[k] };
+}
+function textTapUp(e) {
+  const tt = textTap;
+  if (!tt || e.pointerId !== tt.id) return false;
+  textTap = null;
+  if (e.type !== 'pointerup' || performance.now() - tt.t > 350 || Math.hypot(e.clientX - tt.x0, e.clientY - tt.y0) > 8) return false;
+  const k = note.pages[tt.i].strokes.indexOf(tt.ref);
+  if (k < 0) return false;
+  if (active && active.id === e.pointerId) cancelActive();      // den Punkt vom Tippen nicht behalten
+  if (touches.size > 1) return false;
+  openEditor(tt.i, k, tt.x, tt.y);
+  return true;
+}
+
 function textDown(e, canvas) {
   const hadEditor = !!editor;
   if (editor) commitEditor();            // Tippen daneben schließt das offene Feld
@@ -1999,7 +2028,9 @@ function buildTextBar() {
     '<span class="tb-sep"></span>' +
     btn('h', 'Ü', 'Überschrift') + btn('bullet', '•≡', 'Aufzählung') + btn('number', '1.≡', 'Nummerierung') + btn('align', '', 'Ausrichtung') +
     '<span class="tb-sep"></span>' +
-    btn('bg', '<span class="tb-bg"></span>', 'Hintergrund') + btn('border', '▢', 'Rahmen') + btn('spell', 'ABC', 'Rechtschreibprüfung');
+    btn('bg', '<span class="tb-bg"></span>', 'Hintergrund') + btn('border', '▢', 'Rahmen') + btn('spell', 'ABC', 'Rechtschreibprüfung') +
+    '<span class="tb-sep"></span>' +
+    btn('delete', '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 12.5h9l1-12.5M9.5 7V4.5h5V7"/></svg>', 'Textfeld löschen');
   document.body.append(bar);
   // Knöpfe dürfen den Fokus nicht aus dem Textfeld nehmen
   bar.addEventListener('pointerdown', (e) => { barTouch = performance.now(); e.preventDefault(); });
@@ -2016,6 +2047,7 @@ function buildTextBar() {
 }
 
 function textBarAction(act, color) {
+  if (act === 'delete') return deleteEditor();
   const t = editor.t;
   if (color) document.execCommand('foreColor', false, color);
   else if (act === 'bold' || act === 'italic' || act === 'underline') document.execCommand(act);
@@ -2112,6 +2144,19 @@ function commitEditor() {
     pushHistory([{ page, before, after: note.pages[page].strokes.slice() }]);
     saveNote();
   }
+}
+
+// Textfeld löschen (über den Papierkorb in der Format-Leiste)
+function deleteEditor() {
+  if (!editor) return;
+  const { page, before, existing } = editor;
+  closeEditorUi();
+  editor = null;
+  if (!existing) { note.pages[page].strokes = before; drawPage(page); return; }   // neues Feld: einfach verwerfen
+  drawPage(page);                                   // das Feld ist während der Bearbeitung schon ausgeblendet
+  pushHistory([{ page, before, after: note.pages[page].strokes.slice() }]);
+  saveNote();
+  toast('Textfeld gelöscht – Rückgängig holt es zurück');
 }
 
 function cancelEditor() {
@@ -2253,6 +2298,7 @@ function onDown(e) {
   if (!canvas) return;
   snClosePop();
   if (!(e.pointerType === 'touch' && (penNear() || isPalm(e)))) snTapDown(e, canvas);   // evtl. Antippen einer Side Note
+  if (!(e.pointerType === 'touch' && (penNear() || isPalm(e)))) textTapDown(e, canvas);   // evtl. Antippen eines Textfelds
   // Tippen neben ein ausgewähltes Bild hebt die Auswahl auf
   if (sel && !(e.pointerType === 'touch' && penNear())) deselectImage();
   if (window.noteTool === 'select' && !active && !(e.pointerType === 'touch' && (penNear() || isPalm(e)))) {
@@ -2459,6 +2505,10 @@ document.addEventListener('touchcancel', (e) => { if (!e.touches.length && touch
 
 function onUp(e) {
   if (e.pointerType === 'pen') lastPenTime = performance.now();
+  if (textTap && textTapUp(e)) {
+    if (e.pointerType === 'touch') { touches.delete(e.pointerId); if (!touches.size) pan = null; }
+    return;
+  }
   if (snTap && snTapUp(e)) {
     if (e.pointerType === 'touch') { touches.delete(e.pointerId); if (!touches.size) pan = null; }
     return;

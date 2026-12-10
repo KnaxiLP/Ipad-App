@@ -262,9 +262,19 @@ async function slRenderNote() {
   const by = { updated: (x, y) => y.updated - x.updated, created: (x, y) => (y.created || 0) - (x.created || 0), name: (x, y) => noteName(x).localeCompare(noteName(y), 'de') };
   all.sort(by[libSort] || by.updated);
   if (sl.folder !== 'all' && !folders.some((f) => f.id === sl.folder)) sl.folder = 'all';
-  const sortName = { updated: 'zuletzt geändert', created: 'zuletzt erstellt', name: 'Name' }[libSort] || 'zuletzt geändert';
-  slBody.innerHTML = '<input type="search" class="sl-search" placeholder="Notiz suchen" aria-label="Notiz suchen" autocomplete="off"><div class="sl-lib"></div>';
+  slBody.innerHTML = '<div class="sl-tools"><input type="search" class="sl-search" placeholder="Notiz suchen" aria-label="Notiz suchen" autocomplete="off">' +
+    '<select class="sl-sort" aria-label="Sortieren"><option value="updated">Zuletzt bearbeitet</option><option value="created">Erstellt</option><option value="name">Name</option></select></div><div class="sl-lib"></div>';
   const search = slBody.querySelector('.sl-search'), box = slBody.querySelector('.sl-lib');
+  // Sortierung: dieselbe wie in der Bibliothek – hier ändern ändert sie auch dort
+  const sortSel = slBody.querySelector('.sl-sort');
+  sortSel.value = libSort;
+  sortSel.addEventListener('change', () => {
+    libSort = sortSel.value;
+    store.set('notesSort', libSort);
+    if (typeof libSortCache === 'function') libSortCache();
+    if ($('#lib-sort')) $('#lib-sort').value = libSort;
+    slRenderNote();
+  });
   search.value = sl.q;
   if (sl.thumbObs) sl.thumbObs.disconnect();
   sl.thumbObs = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => {
@@ -323,7 +333,7 @@ async function slRenderNote() {
     const shown = all.filter((n) => (!inFolder || n.folder === sl.folder) && (!q || noteName(n).toLowerCase().includes(q)));
     const h = document.createElement('h4');
     h.className = 'sl-group';
-    h.textContent = q ? `${shown.length} Treffer` : (inFolder ? (shown.length === 1 ? '1 Notiz' : `${shown.length} Notizen`) : 'Alle Notizen') + ' · ' + sortName;
+    h.textContent = q ? `${shown.length} Treffer` : (inFolder ? (shown.length === 1 ? '1 Notiz' : `${shown.length} Notizen`) : 'Alle Notizen');
     const ul = document.createElement('ul');
     ul.className = 'sl-notes';
     if (!shown.length) ul.innerHTML = `<li class="muted sl-empty">${q ? 'Nichts gefunden' : inFolder ? 'Dieser Ordner ist leer' : 'Noch keine Notizen'}</li>`;

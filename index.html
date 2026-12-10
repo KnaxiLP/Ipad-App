@@ -333,17 +333,23 @@
       </section>
 
       <section class="view" id="view-settings">
-        <header class="view-header"><h2>Einstellungen</h2></header>
-        <div id="account-settings"></div>
-        <div id="cloud-settings"></div>
-        <div id="settings-list"></div>
-        <div id="widget-settings"></div>
-        <div id="untis-settings"></div>
-        <div id="orbit-settings"></div>
-        <h3 class="set-title">Daten</h3>
-        <div class="list-group">
-          <button type="button" class="row set-link" id="settings-to-info"><span>Updates und Datensicherung</span><span class="muted">Info ›</span></button>
+        <header class="view-header set-header">
+          <button type="button" class="lib-back set-back" id="set-back" hidden>‹ Einstellungen</button>
+          <h2 id="set-title">Einstellungen</h2>
+        </header>
+        <!-- Übersicht: Kategorien wie in den iPad-Einstellungen -->
+        <div class="set-page" data-page="" id="set-home">
+          <div class="list-group set-cats" id="set-cats"></div>
         </div>
+        <div class="set-page" data-page="account" hidden><div id="account-settings"></div><div id="cloud-settings"></div></div>
+        <div class="set-page" data-page="look" hidden><div id="set-list-look"></div></div>
+        <div class="set-page" data-page="home" hidden><div id="widget-settings" data-solo></div></div>
+        <div class="set-page" data-page="pen" hidden><div id="set-list-pen"></div></div>
+        <div class="set-page" data-page="toolbar" hidden><div id="set-list-toolbar"></div></div>
+        <div class="set-page" data-page="notes" hidden><div id="set-list-notes"></div></div>
+        <div class="set-page" data-page="untis" hidden><div id="untis-settings" data-solo></div></div>
+        <div class="set-page" data-page="class" hidden><div id="orbit-settings" data-solo></div></div>
+        <div id="settings-list" hidden></div>
       </section>
 
       <!-- Info -->
