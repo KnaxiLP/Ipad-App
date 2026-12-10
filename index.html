@@ -444,7 +444,7 @@
         <span class="lib-spacer"></span>
         <button type="button" class="btn lib-paste" id="lib-paste-link" title="Geteilten Orbit-Link aus der Zwischenablage öffnen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg><span>Link einfügen</span></button>
         <button type="button" class="btn primary lib-new" id="lib-new">＋ Neu</button>
-        <button type="button" class="lib-icon-btn" id="lib-close" data-close aria-label="Zurück zur Notiz" title="Zurück zur Notiz">✕</button>
+        <button type="button" class="btn lib-paste lib-return" id="lib-close" data-close aria-label="Zurück zur Notiz" title="Zurück zur Notiz"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg><span>Zurück</span></button>
       </div>
       <div class="lib-tools">
         <input class="text-input" id="notes-search" type="search" placeholder="Suchen …" enterkeyhint="search">
@@ -457,7 +457,7 @@
     </header>
     <div class="lib-body" id="lib-body">
       <section id="lib-folders-sec">
-        <h4 class="lib-h">Ordner</h4>
+        <h4 class="lib-h">Ordner <span class="lib-h-hint" id="lib-folder-hint">halten &amp; ziehen: sortieren · auf einen Ordner ziehen: zusammenführen</span></h4>
         <div class="lib-folders" id="folder-chips"></div>
       </section>
       <h4 class="lib-h" id="lib-notes-h">Alle Notizen</h4>
@@ -474,6 +474,7 @@
     </div>
     <div class="lib-pop menu-pop" id="folder-tools" hidden>
       <button type="button" class="menu-item" id="folder-rename">Ordner umbenennen</button>
+      <button type="button" class="menu-item" id="folder-merge">Mit anderem Ordner zusammenführen …</button>
       <button type="button" class="menu-item danger-text" id="folder-delete">Ordner löschen</button>
     </div>
     <div class="lib-pop menu-pop" id="lib-note-menu" hidden></div>

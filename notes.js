@@ -3016,6 +3016,7 @@ function renderNotesList() {
   fgrid.innerHTML = '';
   const showFolders = !inFolder && !q;
   $('#lib-folders-sec').hidden = !showFolders;
+  $('#lib-folder-hint').hidden = folders.length < 2;
   if (showFolders) {
     folders.forEach((f) => {
       const cnt = notesCache.filter((n) => n.folder === f.id).length;
@@ -3025,7 +3026,12 @@ function renderNotesList() {
       b.innerHTML = '<span class="lib-folder-ico">' + FOLDER_ICON + '</span><b></b><span class="muted"></span>';
       b.querySelector('b').textContent = f.name;
       b.querySelector('.muted').textContent = cnt === 1 ? '1 Notiz' : `${cnt} Notizen`;
-      b.addEventListener('click', () => { folderFilter = f.id; store.set('notesFolder', f.id); $('#lib-body').scrollTop = 0; renderNotesList(); });
+      b.dataset.fid = f.id;
+      b.addEventListener('click', () => {
+        if (performance.now() - fdragEnded < 400) return;      // war gerade ein Ziehen
+        folderFilter = f.id; store.set('notesFolder', f.id); $('#lib-body').scrollTop = 0; renderNotesList();
+      });
+      folderDragInit(b, f);
       fgrid.append(b);
     });
     const add = document.createElement('button');
@@ -3073,6 +3079,136 @@ function renderNotesList() {
     grid.append(card);
     if (libObs) libObs.observe(card); else libThumb(n, card.querySelector('img'));
   });
+}
+
+// ---------- Ordner ziehen: eigene Reihenfolge – oder auf einen anderen Ordner = zusammenführen ----------
+// Finger: kurz halten, dann ziehen. Maus/Stift: einfach ziehen. Am Rand eines Ordners loslassen =
+// davor/dahinter einsortieren, in der Mitte loslassen = die beiden Ordner zusammenführen.
+let fdrag = null, fdragEnded = 0;
+function folderDragInit(btn, f) {
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || fdrag) return;
+    const st = { f, btn, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, mouse: e.pointerType === 'mouse' };
+    fdrag = st;
+    if (!st.mouse) st.timer = setTimeout(() => { if (fdrag === st) fdragStart(st); }, 380);
+  });
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+function fdragStart(st) {
+  st.on = true;
+  const r = st.btn.getBoundingClientRect();
+  st.dx = st.x - r.left; st.dy = st.y - r.top;
+  const g = st.btn.cloneNode(true);
+  g.className = 'lib-folder fdrag-ghost';
+  g.style.width = r.width + 'px';
+  g.style.height = r.height + 'px';
+  // in das Bibliotheks-Fenster hängen – außerhalb läge die Kopie unter dem Fenster
+  $('#notes-dialog').append(g);
+  const o = g.getBoundingClientRect();
+  st.ox = o.left; st.oy = o.top;
+  st.ghost = g;
+  st.btn.classList.add('fdrag-src');
+  if (navigator.vibrate) navigator.vibrate(10);
+  fdragMove(st);
+}
+function fdragClear() { document.querySelectorAll('.fdrag-merge, .fdrag-before, .fdrag-after').forEach((x) => x.classList.remove('fdrag-merge', 'fdrag-before', 'fdrag-after')); }
+function fdragMove(st) {
+  st.ghost.style.transform = `translate(${st.x - st.dx - st.ox}px, ${st.y - st.dy - st.oy}px) scale(1.06)`;
+  fdragClear();
+  st.target = null;
+  const el = document.elementFromPoint(st.x, st.y);
+  const t = el && el.closest('.lib-folder[data-fid]');
+  if (t && t !== st.btn) {
+    const r = t.getBoundingClientRect(), fx = (st.x - r.left) / r.width;
+    st.target = { el: t, mode: fx < 0.25 ? 'before' : fx > 0.75 ? 'after' : 'merge' };
+    t.classList.add('fdrag-' + st.target.mode);
+  }
+  // am oberen/unteren Rand der Liste mitscrollen
+  const body = $('#lib-body'), br = body.getBoundingClientRect();
+  if (st.y < br.top + 40) body.scrollTop -= 10; else if (st.y > br.bottom - 40) body.scrollTop += 10;
+}
+window.addEventListener('pointermove', (e) => {
+  const st = fdrag;
+  if (!st || e.pointerId !== st.id) return;
+  st.x = e.clientX; st.y = e.clientY;
+  const moved = Math.hypot(st.x - st.x0, st.y - st.y0);
+  if (!st.on) {
+    if (st.mouse && moved > 6) fdragStart(st);
+    else if (!st.mouse && moved > 10) { clearTimeout(st.timer); fdrag = null; }   // war Scrollen
+    return;
+  }
+  e.preventDefault();
+  fdragMove(st);
+}, { passive: false });
+// während des Ziehens darf die Liste nicht mit dem Finger scrollen
+document.addEventListener('touchmove', (e) => { if (fdrag && fdrag.on && e.cancelable) e.preventDefault(); }, { passive: false });
+async function fdragEnd(e) {
+  const st = fdrag;
+  if (!st || e.pointerId !== st.id) return;
+  fdrag = null;
+  clearTimeout(st.timer);
+  if (!st.on) return;
+  fdragEnded = performance.now();
+  st.ghost.remove();
+  st.btn.classList.remove('fdrag-src');
+  fdragClear();
+  const t = e.type === 'pointerup' && st.target;
+  if (!t) return;
+  const dst = folders.find((x) => x.id === t.el.dataset.fid);
+  if (!dst) return;
+  if (t.mode === 'merge') return folderMergeAsk(st.f, dst);
+  folders = folders.filter((x) => x !== st.f);
+  folders.splice(folders.indexOf(dst) + (t.mode === 'after' ? 1 : 0), 0, st.f);
+  saveFolders();
+  renderNotesList();
+}
+window.addEventListener('pointerup', fdragEnd);
+window.addEventListener('pointercancel', fdragEnd);
+
+// Zusammenführen: alle Notizen aus „src“ wandern nach „dst“, „src“ verschwindet
+async function folderMergeAsk(src, dst) {
+  let all = [];
+  try { all = await noteDb.all(); } catch {}
+  const n = all.filter((x) => x.folder === src.id).length;
+  if (!confirm(`„${src.name}“ und „${dst.name}“ zusammenführen?\n\n${n === 1 ? 'Die Notiz' : `Alle ${n} Notizen`} aus „${src.name}“ kommen nach „${dst.name}“, der Ordner „${src.name}“ wird entfernt.`)) return;
+  await folderMerge(src, dst, all);
+}
+async function folderMerge(src, dst, all) {
+  const cur = note && note.id;
+  let moved = 0;
+  for (const n of all) {
+    if (n.folder !== src.id) continue;
+    moved++;
+    if (n.id === cur) continue;
+    n.folder = dst.id;
+    await noteDb.put(n).catch(() => {});
+  }
+  if (note && note.folder === src.id) { note.folder = dst.id; saveNote(); }
+  notesCache.forEach((n) => { if (n.folder === src.id) n.folder = dst.id; });
+  folders = folders.filter((x) => x.id !== src.id);
+  saveFolders();
+  if (folderFilter === src.id) { folderFilter = dst.id; store.set('notesFolder', dst.id); }
+  if (store.get('slFolder', 'all') === src.id) store.set('slFolder', dst.id);
+  if (typeof sl !== 'undefined' && sl.folder === src.id) sl.folder = dst.id;
+  if ($('#notes-dialog').open) renderNotesList();
+  toast(`Zusammengeführt – ${moved === 1 ? '1 Notiz' : moved + ' Notizen'} jetzt in „${dst.name}“`);
+}
+// über das ⋯-Menü im Ordner: Ziel auswählen
+function folderMergePick(src) {
+  const box = $('#folder-pick');
+  box.innerHTML = '';
+  const others = folders.filter((x) => x.id !== src.id);
+  if (!others.length) return toast('Es gibt keinen anderen Ordner');
+  for (const f of others) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'menu-item';
+    b.textContent = f.name;
+    b.addEventListener('click', async () => { $('#folder-dialog').close(); await folderMergeAsk(src, f); });
+    box.append(b);
+  }
+  $('#folder-dialog-title').textContent = `„${src.name}“ zusammenführen mit …`;
+  $('#folder-dialog').showModal();
 }
 
 function newFolder() {
@@ -3143,6 +3279,11 @@ $('#folder-rename').addEventListener('click', () => {
   f.name = name;
   saveFolders();
   renderNotesList();
+});
+$('#folder-merge').addEventListener('click', () => {
+  libPopClose();
+  const f = folders.find((x) => x.id === folderFilter);
+  if (f) folderMergePick(f);
 });
 $('#folder-delete').addEventListener('click', async () => {
   const f = folders.find((x) => x.id === folderFilter);

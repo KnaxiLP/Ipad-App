@@ -2063,3 +2063,18 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 }
 .cl-sec ul { margin: 4px 0 0; padding-left: 20px; }
 .cl-sec li { margin: 3px 0; line-height: 1.4; font-size: 15px; }
+
+/* ---------- Ordner ziehen (Reihenfolge / zusammenführen) ---------- */
+.lib-folder[data-fid] { -webkit-touch-callout: none; position: relative; }
+.lib-folders, .lib-folders * { -webkit-user-select: none; user-select: none; }
+.lib-folder.fdrag-src { opacity: .3; }
+.fdrag-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; margin: 0; border-radius: 16px; background: var(--card) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, .28) !important; transition: none; }
+.lib-folder.fdrag-merge { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; box-shadow: inset 0 0 0 2px var(--accent) !important; border-radius: 16px; }
+.lib-folder.fdrag-merge::after { content: 'Zusammenführen'; position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.lib-folder.fdrag-before::before, .lib-folder.fdrag-after::before { content: ''; position: absolute; top: 8px; bottom: 8px; width: 4px; border-radius: 2px; background: var(--accent); }
+.lib-folder.fdrag-before::before { left: -8px; }
+.lib-folder.fdrag-after::before { right: -8px; }
+.lib-h-hint { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
+@media (max-width: 700px) { .lib-h-hint { display: none; } }
+.lib-return[hidden] { display: none; }
+.lib-return .ico { stroke-width: 2; }

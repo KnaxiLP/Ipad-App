@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.16.0-beta', date: '2026-12-10', title: 'Ordner sortieren & zusammenführen',
+    neu: [
+      'Ordner in der Notiz-Übersicht in eigene Reihenfolge bringen: kurz halten und ziehen (Maus: einfach ziehen)',
+      'Ordner auf einen anderen Ordner ziehen führt beide zusammen – alle Notizen landen im Ziel',
+      'Zusammenführen auch über ⋯ im Ordner → „Mit anderem Ordner zusammenführen …“',
+      'Das ✕ oben rechts in der Übersicht heißt jetzt „Zurück“ und führt zur offenen Notiz'
+    ]
+  },
+  {
     v: '11.15.0-beta', date: '2026-12-10', title: 'Update-Log',
     neu: [
       'Update-Log unter „Info“: was in jeder Version neu ist und welche Fehler behoben wurden',
