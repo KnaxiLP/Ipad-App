@@ -372,7 +372,7 @@ function cloudDialog(mode, ctx) {
     cloudDlg.addEventListener('submit', (e) => { e.preventDefault(); cloudSubmit(e.target.dataset.mode); });
     cloudDlg.addEventListener('click', cloudDlgClick);
   }
-  const pw = (name, label) => `<label class="acc-f"><span>${label}</span><input name="${name}" type="password" autocomplete="current-password" required></label>`;
+  const pw = (name, label) => pwInput(name, label);
   const foot = (ok, extra = '', cancel = 'Abbrechen') => `<p class="acc-msg danger-text" hidden></p><div class="dlg-actions">${extra}<span class="spacer"></span><button type="button" class="btn" data-cclose>${cancel}</button>${ok ? `<button class="btn primary" type="submit">${ok}</button>` : ''}</div>`;
   const when = (t) => new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const size = (b) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB');

@@ -6,6 +6,41 @@
 let account = store.get('account', null);           // { id, email, name, e2e, created }
 const accToken = () => store.get('accountToken', '');
 
+// Passwortfeld mit „Einsetzen“ und Anzeigen – auf dem iPad erscheint das Einsetzen-Menü in
+// Passwortfeldern nicht immer zuverlässig, deshalb gibt es einen eigenen Knopf dafür.
+const PW_EYE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const PW_EYE_OFF = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.2 4.1M6.6 6.6A17 17 0 002 12s3.6 7 10 7a9.7 9.7 0 005.4-1.6"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/></svg>';
+const PW_PASTE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3.5h6v1"/><path d="M9.5 11h5M9.5 15h5"/></svg>';
+function pwInput(name, label, ac = 'current-password', attrs = '') {
+  const paste = navigator.clipboard && navigator.clipboard.readText
+    ? `<button type="button" class="pw-btn" data-pwpaste aria-label="Passwort einsetzen" title="Einsetzen">${PW_PASTE}</button>` : '';
+  return `<label class="acc-f"><span>${label}</span><span class="pw-wrap"><input name="${name}" type="password" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" required ${attrs}>` +
+    `${paste}<button type="button" class="pw-btn" data-pweye aria-label="Passwort anzeigen" aria-pressed="false" title="Anzeigen">${PW_EYE}</button></span></label>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pwpaste], [data-pweye]');
+  if (!b) return;
+  e.preventDefault();
+  const inp = b.closest('.pw-wrap').querySelector('input');
+  if (b.hasAttribute('data-pweye')) {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.innerHTML = show ? PW_EYE_OFF : PW_EYE;
+    b.setAttribute('aria-pressed', String(show));
+    b.setAttribute('aria-label', show ? 'Passwort verbergen' : 'Passwort anzeigen');
+    return;
+  }
+  try {
+    const t = (await navigator.clipboard.readText()).replace(/[\r\n]+$/, '');
+    if (!t) return toast('Die Zwischenablage ist leer');
+    inp.value = t;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.focus();
+  } catch {
+    toast('Einsetzen wurde nicht erlaubt – tippe ins Feld und dann auf „Einsetzen“');
+  }
+});
+
 class AccError extends Error {
   constructor(msg, status) { super(msg); this.status = status; }
 }
@@ -108,7 +143,7 @@ function accDialog(mode) {
     });
   }
   const email = `<label class="acc-f"><span>E-Mail</span><input name="email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" required value="${untisEsc(accEmail)}"></label>`;
-  const pw = (name, label, ac) => `<label class="acc-f"><span>${label}</span><input name="${name}" type="password" minlength="8" autocomplete="${ac}" required></label>`;
+  const pw = (name, label, ac) => pwInput(name, label, ac, 'minlength="8"');
   const code = '<label class="acc-f"><span>Code aus der E-Mail</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123456" required class="acc-code"></label>';
   const foot = (ok, extra = '') => `<p class="acc-msg danger-text" hidden></p><div class="dlg-actions">${extra}<span class="spacer"></span><button type="button" class="btn" data-accclose>Abbrechen</button><button class="btn primary" type="submit">${ok}</button></div>`;
   const forms = {

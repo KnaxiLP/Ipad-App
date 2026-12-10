@@ -44,7 +44,8 @@ html, body {
   overscroll-behavior: none;
 }
 
-input { -webkit-user-select: text; user-select: text; }
+/* Eingabefelder: markieren, kopieren und einsetzen erlauben (iPad zeigt sonst kein Einsetzen-Menü) */
+input, textarea { -webkit-user-select: auto; user-select: auto; -webkit-touch-callout: default; }
 
 .app {
   display: flex;
@@ -1483,6 +1484,13 @@ body.drop-hint[data-view="notes"] .pages::after {
 .acc-f { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: 14px; color: var(--muted); }
 .acc-f input { font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; -webkit-user-select: text; user-select: text; }
 .acc-f input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pw-wrap { position: relative; display: flex; }
+.pw-wrap input { flex: 1; min-width: 0; padding-right: 92px; }
+.pw-wrap:not(:has([data-pwpaste])) input { padding-right: 50px; }
+.pw-btn { position: absolute; top: 50%; transform: translateY(-50%); right: 46px; width: 40px; height: 38px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.pw-wrap .pw-btn:last-child { right: 4px; }
+.pw-btn:active, .pw-btn[aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.pw-btn .ico { width: 20px; height: 20px; }
 .acc-code { font-size: 26px !important; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
 .acc-e2e { border: 0; padding: 0; margin: 14px 0 6px; }
 .acc-e2e legend { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 6px; }
