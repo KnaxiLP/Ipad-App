@@ -112,7 +112,7 @@ function updateClock() {
 }
 
 function updateStats() {
-  $('#stat-todos').textContent = todos.filter((t) => !t.done).length;
+  $('#stat-todos').textContent = todos.filter((t) => !t.done && !t.hw).length;   // nur private, ohne Hausaufgaben
   const avg = window.gradeAverage ? window.gradeAverage() : null;
   $('#stat-grade').textContent = avg == null ? '–' : formatGrade(avg);
 }
@@ -120,10 +120,14 @@ function updateStats() {
 // ---------- Aufgaben ----------
 let todos = store.get('todos', []);
 
+// Aufgaben = nur Privates. Hausaufgaben (mit Fach, „hw“) liegen zwar in derselben Liste `todos`,
+// erscheinen aber ausschließlich unter „Hausaufgaben“, im Stundenplan und in der Seitenleiste.
+const privateTodos = () => todos.filter((t) => !t.hw);
 function renderTodos() {
   const list = $('#todo-list');
   list.innerHTML = '';
-  todos.forEach((todo) => {
+  const mine = privateTodos();
+  mine.forEach((todo) => {
     const li = document.createElement('li');
     if (todo.done) li.classList.add('done');
 
@@ -136,26 +140,12 @@ function renderTodos() {
     const text = document.createElement('span');
     text.className = 'todo-text';
     text.textContent = todo.text;
-    // Hausaufgabe aus dem Stundenplan: Fach und Fälligkeit dazu
-    if (todo.hw) {
-      const meta = document.createElement('span');
-      meta.className = 'todo-meta';
-      const due = new Date(todo.hw.due + 'T00:00');
-      const days = Math.round((due - new Date(new Date().toDateString())) / 864e5);
-      const su = document.createElement('b');
-      su.textContent = todo.hw.su;
-      meta.append(su, ` · fällig ${days === 0 ? 'heute' : days === 1 ? 'morgen' : due.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}`);
-      if (days < 0 && !todo.done) meta.classList.add('late');
-      text.append(meta);
-    }
 
     const del = document.createElement('button');
     del.className = 'delete';
     del.textContent = '×';
     del.setAttribute('aria-label', 'Löschen');
     del.onclick = () => {
-      if (todo.shared && orbitCanEdit(todo) && !confirm('Für die ganze Klasse löschen?')) return;
-      if (todo.shared) orbitRemove('homework', todo);
       listRemove(todos, todo);
       saveTodos();
     };
@@ -163,7 +153,7 @@ function renderTodos() {
     li.append(check, text, del);
     list.append(li);
   });
-  $('#todo-empty').hidden = todos.length > 0;
+  $('#todo-empty').hidden = mine.length > 0;
 }
 
 function saveTodos() {

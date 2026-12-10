@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.16.1-beta', date: '2026-12-10', title: 'Aufgaben und Hausaufgaben getrennt',
+    neu: [
+      '„Aufgaben“ ist jetzt nur noch für Privates – Hausaufgaben erscheinen dort nicht mehr',
+      'Hausaufgaben stehen nur unter „Hausaufgaben“, im Stundenplan und in der Seitenleiste',
+      'Der Zähler „offene Aufgaben“ auf der Startseite zählt nur private Aufgaben'
+    ]
+  },
+  {
     v: '11.16.0-beta', date: '2026-12-10', title: 'Ordner sortieren & zusammenführen',
     neu: [
       'Ordner in der Notiz-Übersicht in eigene Reihenfolge bringen: kurz halten und ziehen (Maus: einfach ziehen)',
