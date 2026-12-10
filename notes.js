@@ -3156,7 +3156,6 @@ $('#folder-delete').addEventListener('click', async () => {
 });
 $('#note-move-folder').addEventListener('click', () => { $('#more-dialog').close(); pickFolder(note); });
 
-$('#note-list-btn').addEventListener('click', showNotesList);
 $('#note-new').addEventListener('click', () => {
   if (isEmpty(note)) return toast('Diese Notiz ist noch leer');
   createNote(note.folder);
@@ -3183,7 +3182,14 @@ $('#shape-toggle').addEventListener('click', () => {
   renderShapeToggle();
   toast(shapeRecog ? 'Formerkennung an: Stift am Ende kurz halten' : 'Formerkennung aus');
 });
-$('#note-back').addEventListener('click', () => showView('home'));
+// Zurück: in die Notiz-Übersicht – direkt in den Ordner der Notiz (wie in Goodnotes)
+$('#note-back').addEventListener('click', () => {
+  const f = note && note.folder && folders.some((x) => x.id === note.folder) ? note.folder : 'all';
+  folderFilter = f;
+  store.set('notesFolder', f);
+  if ($('#notes-search').value) $('#notes-search').value = '';
+  showNotesList();
+});
 renderShapeToggle();
 
 $('#note-more').addEventListener('click', () => {
