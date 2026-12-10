@@ -9,6 +9,10 @@ const sl = {
   noteId: store.get('slNote', ''),        // angezeigte Notiz (leer = Auswahlliste)
   w: store.get('slWidth', 340),
   q: '',
+  hwSu: 'all',                            // gewähltes Fach im Hausaufgaben-Tab
+  hwPicked: false,                        // von Hand gewählt (sonst folgt es der offenen Notiz)
+  folder: store.get('slFolder', 'all'),   // Ordner im Notiz-Tab
+  thumbObs: null,
   urls: [],                               // Seitenbilder der angezeigten Notiz (zum Freigeben)
   obs: null,
   gen: 0                                  // verwirft veraltete Ladevorgänge
@@ -59,6 +63,7 @@ function slOpen() {
   slEl.classList.add('open');
   slEl.setAttribute('aria-hidden', 'false');
   slApplyDock();
+  if (!sl.hwPicked) sl.hwSu = slNoteSubject() || 'all';   // Fach der offenen Notiz vorwählen
   slRender();
 }
 function slClose() {
@@ -85,7 +90,9 @@ window.addEventListener('viewchange', (e) => { if (e.detail !== 'notes') slClose
 window.addEventListener('noteopen', () => {
   // die angezeigte Notiz wurde gerade im Editor geöffnet → zurück zur Auswahl
   if (note && sl.noteId === note.id) { sl.noteId = ''; store.set('slNote', ''); }
-  if (sl.open && sl.tab === 'note') slRender();
+  sl.hwPicked = false;
+  if (sl.open) sl.hwSu = slNoteSubject() || 'all';
+  if (sl.open) slRender();
 });
 window.addEventListener('resize', () => {
   if (!sl.open) return;
@@ -108,73 +115,127 @@ function slRender() {
   if (sl.tab === 'hw') { slFreePages(); slRenderHw(); } else slRenderNote();
 }
 
-// Hausaufgaben: offene, nach Fälligkeit; abhaken, antippen zum Bearbeiten, unten neu eintragen
-function slRenderHw() {
-  const open = untisHw().filter((t) => !t.done).sort((a, b) => a.hw.due.localeCompare(b.hw.due));
+// Hausaufgaben nach Fach: oben die Fächer als Chips (das Fach der offenen Notiz ist vorgewählt),
+// bei „Alle“ nach Fach gruppiert. Abhaken, antippen zum Bearbeiten, oben neu eintragen.
+const slLow = (x) => (x || '').toLowerCase().trim();
+// Fach der offenen Notiz: aus dem Ordnernamen oder dem Titel (z. B. Ordner „Latein“, „Mathe“, „Bio Mitschrift“)
+function slNoteSubject() {
+  if (!note) return '';
+  const f = note.folder && folders.find((x) => x.id === note.folder);
+  const names = [f && f.name, note.title].map(slLow).filter(Boolean);
   const subs = hwSubjects();
-  const last = store.get('slHwSu', '');
-  slBody.innerHTML = '<form class="sl-hw-add"><input name="text" placeholder="Neue Hausaufgabe …" maxlength="300" enterkeyhint="done" autocomplete="off">' +
-    `<select name="su" aria-label="Fach"><option value="">Fach</option>${subs.map((s) => `<option value="${untisEsc(s.su)}"${s.su === last ? ' selected' : ''}>${untisEsc(s.su)}</option>`).join('')}<option value="__new">Anderes …</option></select>` +
+  for (const nm of names) {
+    const words = nm.split(/[\s\-_/.,:]+/).filter(Boolean);
+    for (const sb of subs) {
+      const a = slLow(sb.su), b = slLow(sb.long);
+      if (nm === a || (a.length >= 2 && words.includes(a))) return sb.su;
+      if (b && (nm === b || (nm.length >= 3 && (b.startsWith(nm) || nm.startsWith(b))) || words.some((w) => w.length >= 3 && b.startsWith(w)))) return sb.su;
+    }
+  }
+  return '';
+}
+const slDue = (t) => new Date(t.hw.due + 'T00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+function slHwItem(t, meta) {
+  const li = document.createElement('li');
+  li.className = 'sl-hw' + (t.done ? ' done' : '');
+  li.style.setProperty('--c', hwColor(t.hw.su));
+  li.innerHTML = '<button type="button" class="check" aria-label="Erledigt"></button><button type="button" class="sl-hw-main"><span class="sl-hw-text"></span><small></small></button>';
+  li.querySelector('.check').textContent = t.done ? '✓' : '';
+  li.querySelector('.sl-hw-text').textContent = t.text;
+  const late = t.hw.due < untisIso(new Date());
+  li.querySelector('small').textContent = meta;
+  if (late) li.querySelector('small').classList.add('late');
+  // abgehakt bleibt sie bis zum nächsten Öffnen durchgestrichen stehen – nochmal tippen = rückgängig
+  li.querySelector('.check').addEventListener('click', () => {
+    t.done = !t.done;
+    saveTodos();
+    li.classList.toggle('done', t.done);
+    li.querySelector('.check').textContent = t.done ? '✓' : '';
+    if (typeof renderUntisHome === 'function') renderUntisHome();
+  });
+  li.querySelector('.sl-hw-main').addEventListener('click', () => hwOpenEdit(t));
+  return li;
+}
+function slRenderHw() {
+  const all = untisHw(), open = all.filter((t) => !t.done).sort((a, b) => a.hw.due.localeCompare(b.hw.due));
+  const subs = hwSubjects();
+  if (sl.hwSu !== 'all' && !subs.some((x) => x.su === sl.hwSu)) sl.hwSu = 'all';
+  const su = sl.hwSu;
+  const subLabel = (x) => (x.long ? `${x.su} · ${x.long}` : x.su);
+  slBody.innerHTML = '<div class="sl-chips"></div><form class="sl-hw-add"><input name="text" maxlength="300" enterkeyhint="done" autocomplete="off">' +
+    `<select name="su" aria-label="Fach"><option value="">Fach</option>${subs.map((x) => `<option value="${untisEsc(x.su)}">${untisEsc(x.su)}</option>`).join('')}<option value="__new">Anderes …</option></select>` +
     '<button class="btn primary small" type="submit" aria-label="Eintragen">+</button></form><div class="sl-hw-list"></div>' +
     '<button type="button" class="btn link sl-all-hw">Alle Hausaufgaben öffnen</button>';
+  // Fach-Chips
+  const chips = slBody.querySelector('.sl-chips');
+  const chip = (id, label, n, color) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (su === id ? ' active' : '');
+    b.innerHTML = (color ? `<i class="hw-dot" style="background:${color}"></i>` : '') + '<span></span>' + (n ? ` <small>${n}</small>` : '');
+    b.querySelector('span').textContent = label;
+    b.addEventListener('click', () => { sl.hwSu = id; sl.hwPicked = true; slRenderHw(); });
+    chips.append(b);
+  };
+  chip('all', 'Alle', open.length);
+  for (const x of subs) { const n = open.filter((t) => t.hw.su === x.su).length; if (n || su === x.su) chip(x.su, x.su, n, x.bg); }
   const list = slBody.querySelector('.sl-hw-list');
-  if (!open.length) list.innerHTML = `<p class="muted sl-empty">${untisHw().length ? 'Alles erledigt 🎉' : 'Noch keine Hausaufgaben.'}</p>`;
-  let lastKey = null, ul = null;
-  for (const t of open) {
-    const [k, label] = hwGroup(t.hw.due);
-    if (k !== lastKey) {
+  const shown = open.filter((t) => su === 'all' || t.hw.su === su);
+  if (!shown.length) {
+    const done = all.filter((t) => su === 'all' || t.hw.su === su).length;
+    list.innerHTML = `<p class="muted sl-empty">${done ? 'Alles erledigt 🎉' : su === 'all' ? 'Noch keine Hausaufgaben.' : 'Keine Hausaufgaben in diesem Fach.'}</p>`;
+  }
+  if (su === 'all') {
+    // nach Fach gruppiert – das Fach mit der dringendsten Aufgabe zuerst
+    const groups = new Map();
+    for (const t of shown) { if (!groups.has(t.hw.su)) groups.set(t.hw.su, []); groups.get(t.hw.su).push(t); }
+    for (const [key, items] of groups) {
+      const x = subs.find((y) => y.su === key) || { su: key, long: items[0].hw.suLong || '' };
       const h = document.createElement('h4');
-      h.className = 'sl-group' + (k === '0' ? ' late' : '');
-      h.textContent = label;
-      ul = document.createElement('ul');
+      h.className = 'sl-group sl-subj';
+      h.innerHTML = '<i class="hw-dot"></i><span></span><small></small>';
+      h.querySelector('i').style.background = hwColor(key);
+      h.querySelector('span').textContent = subLabel(x);
+      h.querySelector('small').textContent = items.length;
+      const ul = document.createElement('ul');
       ul.className = 'sl-hw-items';
+      items.forEach((t) => ul.append(slHwItem(t, 'fällig ' + slDue(t))));
       list.append(h, ul);
-      lastKey = k;
     }
-    const li = document.createElement('li');
-    li.className = 'sl-hw';
-    li.style.setProperty('--c', hwColor(t.hw.su));
-    li.innerHTML = '<button type="button" class="check" aria-label="Erledigt"></button><button type="button" class="sl-hw-main"><span class="sl-hw-text"></span><small></small></button>';
-    li.querySelector('.sl-hw-text').textContent = t.text;
-    const due = new Date(t.hw.due + 'T00:00');
-    li.querySelector('small').textContent = (t.hw.suLong ? `${t.hw.su} · ${t.hw.suLong}` : t.hw.su) +
-      (k === '9' || k === '0' ? ` · ${due.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}` : '');
-    // abgehakt bleibt sie bis zum nächsten Öffnen durchgestrichen stehen – nochmal tippen = rückgängig
-    li.querySelector('.check').addEventListener('click', () => {
-      t.done = !t.done;
-      saveTodos();
-      li.classList.toggle('done', t.done);
-      li.querySelector('.check').textContent = t.done ? '✓' : '';
-      if (typeof renderUntisHome === 'function') renderUntisHome();
-    });
-    li.querySelector('.sl-hw-main').addEventListener('click', () => hwOpenEdit(t));
-    ul.append(li);
+  } else if (shown.length) {
+    const ul = document.createElement('ul');
+    ul.className = 'sl-hw-items';
+    shown.forEach((t) => { const [k, lab] = hwGroup(t.hw.due); ul.append(slHwItem(t, k === '0' || k === '9' ? `${lab} · ${slDue(t)}` : lab)); });
+    list.append(ul);
   }
   const form = slBody.querySelector('form'), sel = form.elements.su;
+  form.elements.text.placeholder = su === 'all' ? 'Neue Hausaufgabe …' : `Neue Hausaufgabe in ${su} …`;
+  sel.value = su !== 'all' ? su : store.get('slHwSu', '');
+  sel.hidden = su !== 'all';
   sel.addEventListener('change', () => {
     if (sel.value !== '__new') return;
-    const su = (prompt('Fach (Kürzel oder Name):') || '').trim().slice(0, 20);
+    const v = (prompt('Fach (Kürzel oder Name):') || '').trim().slice(0, 20);
     sel.value = '';
-    if (!su) return;
+    if (!v) return;
     const o = document.createElement('option');
-    o.value = o.textContent = su;
+    o.value = o.textContent = v;
     sel.insertBefore(o, sel.lastElementChild);
-    sel.value = su;
+    sel.value = v;
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = form.elements.text.value.trim(), su = sel.value;
+    const text = form.elements.text.value.trim(), s2 = sel.value;
     if (!text) return form.elements.text.focus();
-    if (!su || su === '__new') return toast('Bitte ein Fach wählen');
-    const due = hwAutoDue(su);
-    todos.push({ text, done: false, hw: { su, suLong: (subs.find((s) => s.su === su) || {}).long || '', assigned: untisIso(new Date()), due } });
+    if (!s2 || s2 === '__new') return toast('Bitte ein Fach wählen');
+    const due = hwAutoDue(s2);
+    todos.push({ text, done: false, hw: { su: s2, suLong: (subs.find((x) => x.su === s2) || {}).long || '', assigned: untisIso(new Date()), due } });
     saveTodos();
-    store.set('slHwSu', su);
+    store.set('slHwSu', s2);
     if (typeof renderUntisHome === 'function') renderUntisHome();
     slRenderHw();
     toast(`Eingetragen – fällig ${untisDayLabel(due)}`);
   });
-  slBody.querySelector('.sl-all-hw').addEventListener('click', () => { slClose(); showView('homework'); });
+  slBody.querySelector('.sl-all-hw').addEventListener('click', () => { slClose(); hwFilter = su; store.set('hwFilter', su); showView('homework'); });
 }
 // nach dem Bearbeiten im Dialog die Liste auffrischen
 $('#hw-edit').addEventListener('close', () => { if (sl.open && sl.tab === 'hw') slRenderHw(); });
@@ -186,6 +247,7 @@ function slFreePages() {
   sl.urls.forEach((u) => URL.revokeObjectURL(u));
   sl.urls = [];
 }
+// Notizen wie in der Bibliothek: Ordner oben, darunter alle Notizen – gleiche Sortierung (libSort)
 async function slRenderNote() {
   slFreePages();
   const gen = sl.gen;
@@ -193,27 +255,80 @@ async function slRenderNote() {
   try { all = await noteDb.all(); } catch {}
   if (gen !== sl.gen || !sl.open || sl.tab !== 'note') return;
   const cur = note && note.id;
+  if (note && !isEmpty(note)) { all = all.filter((n) => n.id !== cur); all.push(note); }   // neuester Stand der offenen Notiz
+  all = all.filter((n) => !isEmpty(n) || n.id === cur);
   const peek = sl.noteId && sl.noteId !== cur ? all.find((n) => n.id === sl.noteId && !n.kind) : null;
   if (peek) return slShowNote(peek, gen);
-  // Auswahl
-  const cands = all.filter((n) => !n.kind && n.id !== cur && !isEmpty(n)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  slBody.innerHTML = '<input type="search" class="sl-search" placeholder="Notiz suchen" aria-label="Notiz suchen" autocomplete="off"><ul class="sl-notes"></ul>';
-  const search = slBody.querySelector('.sl-search'), ul = slBody.querySelector('.sl-notes');
+  const by = { updated: (x, y) => y.updated - x.updated, created: (x, y) => (y.created || 0) - (x.created || 0), name: (x, y) => noteName(x).localeCompare(noteName(y), 'de') };
+  all.sort(by[libSort] || by.updated);
+  if (sl.folder !== 'all' && !folders.some((f) => f.id === sl.folder)) sl.folder = 'all';
+  const sortName = { updated: 'zuletzt geändert', created: 'zuletzt erstellt', name: 'Name' }[libSort] || 'zuletzt geändert';
+  slBody.innerHTML = '<input type="search" class="sl-search" placeholder="Notiz suchen" aria-label="Notiz suchen" autocomplete="off"><div class="sl-lib"></div>';
+  const search = slBody.querySelector('.sl-search'), box = slBody.querySelector('.sl-lib');
   search.value = sl.q;
+  if (sl.thumbObs) sl.thumbObs.disconnect();
+  sl.thumbObs = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    sl.thumbObs.unobserve(e.target);
+    const n = all.find((x) => x.id === e.target.dataset.id);
+    if (n) libThumb(n, e.target);
+  }), { root: slBody, rootMargin: '300px' }) : null;
+  const noteRow = (n) => {
+    const li = document.createElement('li');
+    const isCur = n.id === cur, kind = libKind(n);
+    li.innerHTML = '<button type="button" class="sl-note"><img alt=""><span><b></b><small></small></span></button>';
+    const btn = li.querySelector('button'), img = li.querySelector('img');
+    if (isCur) { btn.classList.add('current'); btn.disabled = true; }
+    li.querySelector('b').textContent = (kind ? kind[0] + ' ' : '') + noteName(n);
+    const f = sl.folder === 'all' && folderName(n.folder);
+    li.querySelector('small').textContent = isCur ? 'Gerade offen' : libDate(n.updated) + ' · ' + libMeta(n) + (f ? ' · ' + f : '');
+    img.dataset.id = n.id;
+    if (sl.thumbObs) sl.thumbObs.observe(img); else libThumb(n, img);
+    // Konstellation & Co. lassen sich nicht als Seiten zeigen – die werden direkt geöffnet (getauscht)
+    btn.addEventListener('click', () => {
+      if (n.kind) return slSwap(n);
+      sl.noteId = n.id; store.set('slNote', n.id); slShowNote(n, sl.gen);
+    });
+    return li;
+  };
   const fill = () => {
+    box.innerHTML = '';
     const q = sl.q.trim().toLowerCase();
-    const shown = cands.filter((n) => !q || noteName(n).toLowerCase().includes(q)).slice(0, 80);
-    ul.innerHTML = shown.length ? '' : `<li class="muted sl-empty">${cands.length ? 'Nichts gefunden' : 'Keine anderen Notizen'}</li>`;
-    for (const n of shown) {
-      const li = document.createElement('li');
-      li.innerHTML = '<button type="button" class="sl-note"><canvas width="72" height="98"></canvas><span><b></b><small></small></span></button>';
-      li.querySelector('b').textContent = noteName(n);
-      const f = n.folder && folders.find((x) => x.id === n.folder);
-      li.querySelector('small').textContent = (f ? f.name + ' · ' : '') + new Date(n.updated || n.created || Date.now()).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
-      try { libDrawThumb(n, li.querySelector('canvas')); } catch {}
-      li.querySelector('button').addEventListener('click', () => { sl.noteId = n.id; store.set('slNote', n.id); slShowNote(n, sl.gen); });
-      ul.append(li);
+    const inFolder = sl.folder !== 'all';
+    if (inFolder) {
+      const h = document.createElement('div');
+      h.className = 'sl-folder-head';
+      h.innerHTML = '<button type="button" class="btn link sl-back">‹ Alle</button><b></b>';
+      h.querySelector('b').textContent = folderName(sl.folder);
+      h.querySelector('button').addEventListener('click', () => { sl.folder = 'all'; store.set('slFolder', 'all'); fill(); });
+      box.append(h);
     }
+    if (!inFolder && !q && folders.length) {
+      const fl = document.createElement('ul');
+      fl.className = 'sl-folders';
+      for (const f of folders) {
+        const cnt = all.filter((n) => n.folder === f.id).length;
+        const li = document.createElement('li');
+        li.innerHTML = `<button type="button" class="sl-folder"><span class="sl-folder-ico">${FOLDER_ICON}</span><b></b><small></small><span class="sl-chev">›</span></button>`;
+        li.querySelector('b').textContent = f.name;
+        li.querySelector('small').textContent = cnt;
+        li.querySelector('button').addEventListener('click', () => { sl.folder = f.id; store.set('slFolder', f.id); slBody.scrollTop = 0; fill(); });
+        fl.append(li);
+      }
+      const h = document.createElement('h4');
+      h.className = 'sl-group';
+      h.textContent = 'Ordner';
+      box.append(h, fl);
+    }
+    const shown = all.filter((n) => (!inFolder || n.folder === sl.folder) && (!q || noteName(n).toLowerCase().includes(q)));
+    const h = document.createElement('h4');
+    h.className = 'sl-group';
+    h.textContent = q ? `${shown.length} Treffer` : (inFolder ? (shown.length === 1 ? '1 Notiz' : `${shown.length} Notizen`) : 'Alle Notizen') + ' · ' + sortName;
+    const ul = document.createElement('ul');
+    ul.className = 'sl-notes';
+    if (!shown.length) ul.innerHTML = `<li class="muted sl-empty">${q ? 'Nichts gefunden' : inFolder ? 'Dieser Ordner ist leer' : 'Noch keine Notizen'}</li>`;
+    shown.forEach((n) => ul.append(noteRow(n)));
+    box.append(h, ul);
   };
   search.addEventListener('input', () => { sl.q = search.value; fill(); });
   fill();

@@ -1962,7 +1962,27 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 .sl-notes { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .sl-note { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 8px; border: 0; border-radius: 12px; background: var(--card); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .sl-note:active { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
-.sl-note canvas { width: 36px; height: 49px; border-radius: 4px; box-shadow: 0 0 0 1px var(--border); flex: none; background: #fff; }
+.sl-note img { width: 36px; height: 49px; object-fit: cover; object-position: top; border-radius: 4px; box-shadow: 0 0 0 1px var(--border); flex: none; background: #fff; }
+.sl-note.current { opacity: .55; cursor: default; }
+.sl-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 2px -12px 8px; padding: 0 12px 2px; touch-action: pan-x pan-y; }
+.sl-chips::-webkit-scrollbar { display: none; }
+.sl-chips .chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; padding: 6px 12px; font-size: 14px; }
+.sl-chips small { opacity: .7; }
+.sl-subj { display: flex; align-items: center; gap: 7px; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); }
+.sl-subj small { margin-left: auto; color: var(--muted); font-weight: 500; }
+.sl-hw-main small.late { color: var(--danger); }
+.sl-hw-add select[hidden] { display: none; }
+.sl-folders { list-style: none; padding: 0; margin: 0 0 4px; background: var(--card); border-radius: 12px; overflow: hidden; }
+.sl-folders li + li { border-top: 1px solid var(--border); }
+.sl-folder { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sl-folder:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sl-folder-ico .ico { width: 26px; height: 22px; fill: #93c5fd; stroke: #3b82f6; display: block; }
+.sl-folder b { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-folder small { color: var(--muted); font-size: 13px; }
+.sl-chev { color: var(--muted); font-size: 20px; line-height: 1; }
+.sl-folder-head { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
+.sl-folder-head .sl-back { padding: 6px 4px; flex: none; }
+.sl-folder-head b { font-size: 17px; }
 .sl-note span { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .sl-note b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-note small { font-size: 12px; color: var(--muted); }
