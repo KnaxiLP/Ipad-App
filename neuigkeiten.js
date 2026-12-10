@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.20.1-beta', date: '2026-12-10', title: 'Textfelder antippen auf dem iPad',
+    fix: [
+      'Textfelder ließen sich auf dem iPad kaum antippen: Safari beendet kurze Tipper oft als „abgebrochen“ – das zählt jetzt auch als Tipp (außer es wurde gescrollt)',
+      'Zusätzliches Sicherheitsnetz: Kommt vom iPad nur der Klick an, öffnet das Textfeld trotzdem'
+    ]
+  },
+  {
     v: '11.20.0-beta', date: '2026-12-10', title: 'Navigation anpassen',
     neu: [
       'Die Navigation links lässt sich anpassen: unten „Bearbeiten“, dann am ≡ ziehen zum Sortieren und mit dem Auge Bereiche aus- oder einblenden',

@@ -1544,8 +1544,9 @@ function textTapDown(e, canvas) {
     if (d < best) { best = d; k = j; }
   }
   if (k < 0) return;
-  textTap = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t: performance.now(), i, x, y, ref: list[k] };
+  textTap = { id: e.pointerId, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), i, x, y, ref: list[k], st: pagesBox.scrollTop, sl: pagesBox.scrollLeft };
 }
+let textTapSkip = 0;   // eben bewusst KEIN Antippen (geschrieben/gescrollt) – dann auch der click nicht
 // Länge eines Strichs in Seiten-Einheiten (für „war das ein Tipp oder ein kleiner Strich?“)
 function strokeLength(st) {
   const p = st.pts || [];
@@ -1553,14 +1554,23 @@ function strokeLength(st) {
   for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
   return L;
 }
+function textTapMove(e) {
+  if (textTap && e.pointerId === textTap.id) { textTap.lx = e.clientX; textTap.ly = e.clientY; }
+}
 function textTapUp(e) {
   const tt = textTap;
   if (!tt || e.pointerId !== tt.id) return false;
   textTap = null;
-  // ein Tipp: kurz (auch ein bedächtiger Stift-Tipp) und kaum bewegt (Stift wackelt beim Aufsetzen etwas)
-  if (e.type !== 'pointerup' || performance.now() - tt.t > 600 || Math.hypot(e.clientX - tt.x0, e.clientY - tt.y0) > 14) return false;
-  if (active && active.id === e.pointerId && active.stroke && strokeLength(active.stroke) > 12) return false;   // doch geschrieben
-  if (touches.size > 1) return false;
+  // ein Tipp: kurz (auch ein bedächtiger Stift-Tipp) und kaum bewegt (Stift wackelt beim Aufsetzen etwas).
+  // Safari auf dem iPad beendet kurze Tipper oft mit pointercancel statt pointerup – zählt auch,
+  // solange nicht gescrollt wurde. Bei cancel sind die Koordinaten unzuverlässig → letzte Bewegung nehmen.
+  const cancel = e.type === 'pointercancel';
+  const ex = cancel ? tt.lx : e.clientX, ey = cancel ? tt.ly : e.clientY;
+  const scrolled = Math.abs(pagesBox.scrollTop - tt.st) > 3 || Math.abs(pagesBox.scrollLeft - tt.sl) > 3;
+  const no = () => { textTapSkip = performance.now(); return false; };
+  if (scrolled || performance.now() - tt.t > (cancel ? 800 : 600) || Math.hypot(ex - tt.x0, ey - tt.y0) > 14) return no();
+  if (active && active.id === e.pointerId && active.stroke && strokeLength(active.stroke) > 12) return no();   // doch geschrieben
+  if (touches.size > 1) return no();
   if (active && active.id === e.pointerId) cancelActive();      // den Punkt vom Tippen nicht behalten
   if (editor) commitEditor();                                   // anderes Feld war noch offen
   const k = note.pages[tt.i].strokes.indexOf(tt.ref);
@@ -1663,10 +1673,18 @@ $('#pages').addEventListener('click', (e) => {
   // Letztes Sicherheitsnetz: Hat das iPad die Stift-/Finger-Ereignisse verschluckt,
   // kommt wenigstens der click an – dann das Feld hier öffnen.
   const canvas = e.target.closest && e.target.closest('.page-live');
-  if (!canvas || window.noteTool !== 'text' || textAction || performance.now() - textSkip < 700) return;
+  if (!canvas) return;
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
   const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
-  openEditor(i, textAt(i, x, y), x, y);
+  if (window.noteTool === 'text') {
+    if (textAction || performance.now() - textSkip < 700) return;
+    return openEditor(i, textAt(i, x, y), x, y);
+  }
+  // andere Werkzeuge: ein click genau auf ein Textfeld (z. B. Finger-Tipp, der sonst verloren ging)
+  if (note.kind || (typeof shRO === 'function' && shRO()) || active || performance.now() - textTapSkip < 700) return;
+  if (!TEXT_TAP_TOOLS.has(window.noteTool)) return;
+  const k = textAt(i, x, y);
+  if (k >= 0) openEditor(i, k, x, y);
 }, true);
 
 // Editor: formatierbares Feld (contenteditable) + Format-Leiste oben über den Seiten
@@ -2191,6 +2209,7 @@ function cancelEditor() {
 const pagesBox = $('#pages');        // scrollbarer Bereich mit den Seiten
 const pagesInner = $('#pages-inner');
 pagesBox.addEventListener('scroll', () => { if (editor) textUiSoon(); }, { passive: true });   // Format-Leiste folgt dem Textfeld
+pagesBox.addEventListener('pointermove', (e) => textTapMove(e), { passive: true, capture: true });
 const touches = new Map();
 let pan = null;
 // Handballen: Solange der Stift schreibt oder gerade eben noch in der Nähe war (auch schwebend),
