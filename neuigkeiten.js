@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.18.0-beta', date: '2026-12-10', title: 'Textfelder verschieben & Aufgaben bearbeiten',
+    neu: [
+      'Textfelder beim Schreiben am Rand oder am blauen Griff oben anfassen und verschieben',
+      'Die Format-Leiste (Fett, Farbe, Größe …) sitzt jetzt über oder unter dem Textfeld – nie darauf – und bleibt immer ganz auf dem Bildschirm, auch mit Tastatur',
+      'Aufgaben antippen und direkt umbenennen – im Tab „Aufgaben“ und im Widget'
+    ],
+    fix: ['Auf der Startseite waren alle neuen Widgets automatisch an – jetzt nur noch die ursprünglichen, den Rest schaltest du in den Einstellungen ein']
+  },
+  {
     v: '11.17.0-beta', date: '2026-12-10', title: 'Startseite mit Widgets',
     neu: [
       'Die Startseite besteht jetzt aus Widgets – unter Einstellungen → „Startseite“ ein- und ausschalten, sortieren und Größe wählen',

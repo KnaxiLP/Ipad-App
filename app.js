@@ -141,6 +141,8 @@ function renderTodos() {
     const text = document.createElement('span');
     text.className = 'todo-text';
     text.textContent = todo.text;
+    text.title = 'Zum Bearbeiten antippen';
+    text.addEventListener('click', () => editTodoInline(text, todo));
 
     const del = document.createElement('button');
     del.className = 'delete';
@@ -155,6 +157,37 @@ function renderTodos() {
     list.append(li);
   });
   $('#todo-empty').hidden = mine.length > 0;
+}
+
+// Aufgabe direkt in der Liste umbenennen: antippen → Feld; Enter/Wegtippen speichert, Escape bricht ab
+function editTodoInline(span, todo, after) {
+  if (span.querySelector('input')) return;
+  const inp = document.createElement('input');
+  inp.className = 'todo-edit';
+  inp.value = todo.text;
+  inp.maxLength = 300;
+  inp.enterKeyHint = 'done';
+  span.textContent = '';
+  span.append(inp);
+  inp.focus();
+  inp.setSelectionRange(inp.value.length, inp.value.length);
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim();
+    const changed = save && v && v !== todo.text;
+    if (changed) todo.text = v;
+    span.textContent = todo.text;          // Feld zuerst weg – sonst überspringt das Auffrischen diese Stelle
+    if (changed) saveTodos();
+    if (after) after();
+  };
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(true));
+  inp.addEventListener('click', (e) => e.stopPropagation());
 }
 
 function saveTodos() {

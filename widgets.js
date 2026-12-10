@@ -245,6 +245,8 @@ const WIDGETS = {
         if (t.done) t._wDone = true; else delete t._wDone;
         saveTodos();
       }));
+      // Text antippen = bearbeiten
+      b.querySelectorAll('.w-checks .w-tx').forEach((x, i) => x.addEventListener('click', (e) => { e.stopPropagation(); editTodoInline(x, show[i]); }));
       const f = b.querySelector('.w-add');
       f.addEventListener('click', (e) => e.stopPropagation());
       f.addEventListener('submit', (e) => {
@@ -377,14 +379,24 @@ function wTickClock() {
 setInterval(() => { wTickClock(); if (wTimer.end) wTickTimer(); }, 1000);
 
 // ---------- Einstellungen: welche Widgets, Reihenfolge, Größe ----------
+// Standard: nur die ursprünglichen Kacheln der Startseite – alles Neue schaltet man selbst ein
 const W_DEFAULT = [
-  ['clock', 'l', 1], ['lesson', 's', 1], ['schoolout', 's', 1], ['hwcount', 's', 1], ['examnext', 's', 1],
-  ['today', 'm', 1], ['hwlist', 'm', 1], ['week', 'l', 1], ['exams', 'm', 1], ['notes', 'm', 1],
-  ['changes', 's', 1], ['todocount', 's', 1], ['grade', 's', 1], ['tasks', 'm', 0], ['memo', 'm', 0], ['timer', 's', 0], ['holiday', 's', 0]
+  ['clock', 'l', 1], ['lesson', 's', 1], ['hwcount', 's', 1], ['examnext', 's', 1], ['changes', 's', 1], ['todocount', 's', 1], ['grade', 's', 1],
+  ['today', 'm', 0], ['hwlist', 'm', 0], ['week', 'l', 0], ['exams', 'm', 0], ['notes', 'm', 0], ['schoolout', 's', 0],
+  ['tasks', 'm', 0], ['memo', 'm', 0], ['timer', 's', 0], ['holiday', 's', 0]
 ];
+const W_CLASSIC = new Set(['clock', 'lesson', 'hwcount', 'examnext', 'changes', 'todocount', 'grade']);
 function wConfig() {
   const saved = store.get('widgets', null);
   let list = Array.isArray(saved) ? saved.filter((w) => WIDGETS[w.id]) : W_DEFAULT.map(([id, size, on]) => ({ id, size, on: !!on }));
+  // 11.17.0 hatte alle neuen Widgets gleich eingeschaltet – einmalig zurück auf die ursprünglichen
+  if (Array.isArray(saved) && !store.get('widgetsV2', false)) {
+    list.forEach((w) => { if (!W_CLASSIC.has(w.id)) w.on = false; });
+    const rank = (id) => W_DEFAULT.findIndex((d) => d[0] === id);
+    list.sort((a, c) => rank(a.id) - rank(c.id));
+    store.set('widgets', list);
+  }
+  store.set('widgetsV2', true);
   // neue Widgets aus späteren Versionen hinten (ausgeschaltet) anhängen
   for (const [id, size] of W_DEFAULT) if (!list.some((w) => w.id === id)) list.push({ id, size, on: false });
   list.forEach((w) => { if (!WIDGETS[w.id].sizes.includes(w.size)) w.size = WIDGETS[w.id].sizes[0]; });

@@ -1740,8 +1740,14 @@ function openEditor(i, k, x, y) {
   const handle = document.createElement('i');
   handle.className = 'te-handle';
   handle.title = 'Breite ändern';
-  wrap.append(ed, handle);
-  editor = { ed, handle, bar: null, page: i, t, before, existing: k >= 0, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border]) };
+  // Rahmen ums Feld: am Rand anfassen und ziehen = Feld verschieben
+  const frame = document.createElement('div');
+  frame.className = 'te-frame';
+  frame.innerHTML = '<i data-e="t"></i><i data-e="r"></i><i data-e="b"></i><i data-e="l"></i><b class="te-grip" title="Verschieben"></b>';
+  wrap.append(ed, frame, handle);
+  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border]) };
+  frame.addEventListener('pointerdown', moveDown);
+  frame.addEventListener('mousedown', (ev) => ev.preventDefault());
   styleEditor();
   try { document.execCommand('defaultParagraphSeparator', false, 'div'); document.execCommand('styleWithCSS', false, false); } catch {}
   ed.addEventListener('blur', () => setTimeout(() => {
@@ -1785,6 +1791,89 @@ function styleEditor() {
     boxShadow: t.border ? `0 0 0 ${TEXT_PAD * px}px ${t.bg || '#fff'}, 0 0 0 ${(TEXT_PAD + 1.5) * px}px ${t.color}` : t.bg ? `0 0 0 ${TEXT_PAD * px}px ${t.bg}` : 'none'
   });
   Object.assign(handle.style, { left: ((t.x + t.w) / PAGE_W) * 100 + '%', top: (t.y / pageHi(editor.page)) * 100 + '%' });
+  textUiSoon();
+}
+
+// Rahmen und Format-Leiste an das Feld anpassen (nach Tippen, Scrollen, Zoomen, Tastatur …)
+let textUiRaf = 0;
+function textUiSoon() {
+  if (textUiRaf) return;
+  textUiRaf = requestAnimationFrame(() => { textUiRaf = 0; placeTextUi(); });
+}
+function placeTextUi() {
+  if (!editor) return;
+  const { ed, frame } = editor;
+  if (frame) {
+    const m = 18;   // so breit ist der Rand zum Anfassen (außerhalb der gestrichelten Linie)
+    Object.assign(frame.style, { left: ed.offsetLeft - m + 'px', top: ed.offsetTop - m + 'px', width: ed.offsetWidth + 2 * m + 'px', height: ed.offsetHeight + 2 * m + 'px' });
+  }
+  placeTextBar();
+}
+// Format-Leiste: nie über dem Textfeld und immer ganz auf dem Bildschirm (auch mit Tastatur)
+function placeTextBar() {
+  const bar = editor && editor.bar;
+  if (!bar) return;
+  const er = editor.ed.getBoundingClientRect();
+  const box = { l: er.left - 20, t: er.top - 20, r: er.right + 20, b: er.bottom + 20 };   // samt Rand und Griff
+  const pr = pagesBox.getBoundingClientRect(), vv = window.visualViewport;
+  const top = Math.max(pr.top, vv ? vv.offsetTop : 0) + 6;
+  const bottom = Math.min(pr.bottom, vv ? vv.offsetTop + vv.height : innerHeight) - 6;
+  const left = Math.max(pr.left, vv ? vv.offsetLeft : 0) + 6;
+  const right = Math.min(pr.right, vv ? vv.offsetLeft + vv.width : innerWidth) - 6;
+  bar.style.maxWidth = Math.max(200, right - left) + 'px';
+  const w = bar.offsetWidth, h = bar.offsetHeight, gap = 6;
+  let x = clamp((box.l + box.r) / 2 - w / 2, left, Math.max(left, right - w)), y;
+  if (box.t - h - gap >= top) y = box.t - h - gap;                       // über dem Feld
+  else if (box.b + gap + h <= bottom) y = box.b + gap;                   // darunter
+  else if (box.b - box.t + h + gap <= bottom - top) {
+    // passt nur zusammen: Seite so verschieben, dass über dem Feld Platz ist
+    const need = top + h + gap - box.t;
+    const can = Math.min(need, pagesBox.scrollTop);
+    if (can > 1) { pagesBox.scrollTop -= can; return textUiSoon(); }
+    y = box.b + gap <= bottom - h ? box.b + gap : top;
+  } else {
+    // Feld höher als der Bildschirm: Leiste oben, die Schreibstelle bleibt darunter sichtbar
+    y = top;
+    const s = getSelection();
+    if (s.rangeCount && ed_contains(s.anchorNode)) {
+      const cr = s.getRangeAt(0).getBoundingClientRect();
+      if (cr.height && cr.top < y + h + gap) { pagesBox.scrollTop -= y + h + gap - cr.top; }
+    }
+  }
+  bar.style.left = Math.round(x) + 'px';
+  bar.style.top = Math.round(clamp(y, top, Math.max(top, bottom - h))) + 'px';
+}
+const ed_contains = (n) => !!(editor && n && editor.ed.contains(n));
+
+// Feld verschieben: am Rand anfassen
+function moveDown(e) {
+  if (!editor) return;
+  e.preventDefault();
+  e.stopPropagation();
+  barTouch = performance.now();
+  const f = editor.frame;
+  try { f.setPointerCapture(e.pointerId); } catch {}
+  const rect = pageEls[editor.page].svg.getBoundingClientRect();
+  const k = PAGE_W / rect.width, x0 = e.clientX, y0 = e.clientY, tx = editor.t.x, ty = editor.t.y;
+  f.classList.add('moving');
+  const move = (ev) => {
+    if (!editor) return;
+    barTouch = performance.now();
+    editor.t.x = clamp(tx + (ev.clientX - x0) * k, 0, PAGE_W - editor.t.w);
+    editor.t.y = clamp(ty + (ev.clientY - y0) * k, 0, pageHi(editor.page) - 20);
+    styleEditor();
+  };
+  const up = () => {
+    f.removeEventListener('pointermove', move);
+    f.removeEventListener('pointerup', up);
+    f.removeEventListener('pointercancel', up);
+    f.classList.remove('moving');
+    barTouch = performance.now();
+    if (editor) editor.ed.focus();
+  };
+  f.addEventListener('pointermove', move);
+  f.addEventListener('pointerup', up);
+  f.addEventListener('pointercancel', up);
 }
 
 // Block (Absatz) um einen Knoten
@@ -1912,8 +2001,6 @@ function buildTextBar() {
     '<span class="tb-sep"></span>' +
     btn('bg', '<span class="tb-bg"></span>', 'Hintergrund') + btn('border', '▢', 'Rahmen') + btn('spell', 'ABC', 'Rechtschreibprüfung');
   document.body.append(bar);
-  const r = pagesBox.getBoundingClientRect();
-  bar.style.top = r.top + 8 + 'px';
   // Knöpfe dürfen den Fokus nicht aus dem Textfeld nehmen
   bar.addEventListener('pointerdown', (e) => { barTouch = performance.now(); e.preventDefault(); });
   bar.addEventListener('mousedown', (e) => e.preventDefault());
@@ -1924,6 +2011,7 @@ function buildTextBar() {
   });
   editor.bar = bar;
   updateTextBar();
+  placeTextBar();
   return bar;
 }
 
@@ -1990,11 +2078,17 @@ function updateTextBar() {
   try { col = rgbHex(document.queryCommandValue('foreColor')) || t.color; } catch {}
   bar.querySelectorAll('.tb-color').forEach((x) => x.classList.toggle('on', x.dataset.color === col));
 }
-document.addEventListener('selectionchange', () => { if (editor) updateTextBar(); });
+document.addEventListener('selectionchange', () => { if (editor) { updateTextBar(); textUiSoon(); } });
+window.addEventListener('resize', () => { if (editor) textUiSoon(); });
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', () => { if (editor) textUiSoon(); });
+  visualViewport.addEventListener('scroll', () => { if (editor) textUiSoon(); });
+}
 
 function closeEditorUi() {
   editor.ed.remove();
   editor.handle.remove();
+  if (editor.frame) editor.frame.remove();
   if (editor.bar) editor.bar.remove();
 }
 
@@ -2032,6 +2126,7 @@ function cancelEditor() {
 // ---------- Stift-Eingabe ----------
 const pagesBox = $('#pages');        // scrollbarer Bereich mit den Seiten
 const pagesInner = $('#pages-inner');
+pagesBox.addEventListener('scroll', () => { if (editor) textUiSoon(); }, { passive: true });   // Format-Leiste folgt dem Textfeld
 const touches = new Map();
 let pan = null;
 // Handballen: Solange der Stift schreibt oder gerade eben noch in der Nähe war (auch schwebend),
