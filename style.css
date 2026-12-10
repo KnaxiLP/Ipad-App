@@ -1890,3 +1890,10 @@ body[data-note-tool="laser"] .pages .page-live { cursor: crosshair; }
 #color-group .tool.erase-mode { width: auto !important; min-width: 0; padding: 0 9px; margin: 0 1px; border-radius: 9px; color: var(--muted); }
 #color-group .tool.erase-mode.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 body[data-note-tool="lasso"] #size-group, body[data-note-tool="select"] #size-group { visibility: hidden; }
+
+/* Notiz-Übersicht: „Link einfügen“ */
+.lib-paste { flex: none; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 8px 14px; font-size: 15px; }
+.lib-paste .ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 560px) { .lib-paste span { display: none; } .lib-paste { padding: 8px 10px; } }
+.lg-remember { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+#link-chooser { width: min(460px, calc(100vw - 32px)); }

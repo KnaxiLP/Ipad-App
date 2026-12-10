@@ -100,3 +100,73 @@ setTimeout(() => {
   if (isStandalone) inviteJoin();                                   // installierte App: Klasse beitreten
   else if (INVITE.install || INVITE.code) renderInstallGuide();     // Einladung im Browser
 }, 300);
+
+// ---------- Geteilte Links: Browser oder App? ----------
+// iPadOS öffnet Links (aus Nachrichten, Mail …) immer in Safari, nie in der Home-Bildschirm-App – und
+// Safari hat einen eigenen Speicher. Darum fragt Orbit im Browser, wohin der Link soll: In der App wird
+// er über die Zwischenablage eingefügt (Notizen → „Link einfügen“), im Browser geht es direkt weiter.
+const LINK_IN = (() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get('live') && q.get('t')) return { kind: 'live', url: `${appBase()}?live=${encodeURIComponent(q.get('live'))}&t=${encodeURIComponent(q.get('t'))}` };
+  if (q.get('doc') && q.get('t')) return { kind: 'doc', url: `${appBase()}?doc=${encodeURIComponent(q.get('doc'))}&t=${encodeURIComponent(q.get('t'))}` };
+  return null;
+})();
+// solange gefragt wird, öffnen teilen.js / live.js den Link nicht selbst
+window.linkGate = !!(LINK_IN && !isStandalone && !store.get('linkInBrowser', false));
+
+function linkChooser(step) {
+  let dlg = $('#link-chooser');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'link-chooser'; dlg.className = 'install-guide'; document.body.append(dlg); }
+  const what = LINK_IN.kind === 'live' ? 'Geteilte Notiz' : 'Geteiltes Diagramm';
+  const where = APPLE_TOUCH ? 'auf dem Home-Bildschirm' : 'im Startmenü bzw. auf dem Desktop';
+  dlg.innerHTML = '<div class="ig-head"><img src="icons/icon-192.png" alt="" class="ig-icon"><div><h2>' + what + '</h2><p class="muted">' +
+    (step === 'copied' ? 'Link ist kopiert ✓' : 'Wo möchtest du sie öffnen?') + '</p></div></div>' +
+    (step === 'copied'
+      ? `<ol class="ig-steps"><li><b>Orbit</b> ${where} öffnen</li><li><b>Notizen</b> antippen, oben auf <b>🔗 Link einfügen</b></li><li>Falls gefragt: <b>„Einsetzen“</b> tippen</li></ol>` +
+        '<p class="muted small-text">So landet die Notiz bei deinen anderen Notizen in der App. (Safari und die App haben getrennte Speicher.)</p>' +
+        '<div class="ig-actions"><button type="button" class="btn link" data-lg="browser">Doch hier im Browser öffnen</button><button type="button" class="btn link" data-lg="install">Ich habe Orbit noch nicht installiert</button></div>'
+      : '<div class="ig-actions"><button type="button" class="btn primary" data-lg="app">In der Orbit-App öffnen</button><button type="button" class="btn" data-lg="browser">Hier im Browser öffnen</button></div>' +
+        '<label class="lg-remember muted small-text"><input type="checkbox" id="lg-remember"> Ich habe die App nicht – Links immer im Browser öffnen</label>');
+  dlg.onclick = async (e) => {
+    const b = e.target.closest('[data-lg]');
+    if (!b) return;
+    if (b.dataset.lg === 'app') {
+      try { await navigator.clipboard.writeText(LINK_IN.url); } catch { prompt('Link kopieren:', LINK_IN.url); }
+      return linkChooser('copied');
+    }
+    if (b.dataset.lg === 'install') { dlg.close(); return renderInstallGuide(); }
+    // im Browser öffnen
+    if ($('#lg-remember') && $('#lg-remember').checked) store.set('linkInBrowser', true);
+    window.linkGate = false;
+    dlg.close();
+    if (LINK_IN.kind === 'live' && typeof lvOpenPending === 'function') lvOpenPending();
+    if (LINK_IN.kind === 'doc' && typeof shOpenPending === 'function') shOpenPending();
+  };
+  if (!dlg.open) dlg.showModal();
+}
+if (window.linkGate) setTimeout(() => linkChooser(), 350);
+
+// In der App: kopierten Orbit-Link (Notiz, Diagramm oder Klassen-Einladung) öffnen
+function orbitLinkIn(text) {
+  const t = String(text || '').trim();
+  const m = t.match(/https?:\/\/\S+/);
+  let q = null;
+  try { q = new URL(m ? m[0] : t).searchParams; } catch {}
+  if (q && q.get('live') && q.get('t')) { store.set('lvPending', { id: q.get('live'), t: q.get('t') }); lvOpenPending(); return true; }
+  if (q && q.get('doc') && q.get('t')) { store.set('shPending', { id: q.get('doc'), t: q.get('t') }); shOpenPending(); return true; }
+  const code = orbitCodeIn((q && q.get('klasse')) || t);
+  if (code) { store.set('orbitPendingCode', code); inviteJoin(); return true; }
+  return false;
+}
+async function orbitPasteLink() {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch {}
+  if (!orbitLinkIn(t)) {
+    t = prompt('Geteilten Orbit-Link hier einfügen:') || '';
+    if (t && !orbitLinkIn(t)) toast('Das ist kein Orbit-Link');
+    if (!t) return;
+  }
+  const lib = $('#notes-dialog');
+  if (lib && lib.open) lib.close();
+}
+$('#lib-paste-link').addEventListener('click', orbitPasteLink);

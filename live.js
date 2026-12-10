@@ -496,4 +496,4 @@ async function lvOpenPending() {
   await openNote(n);
   toast(r.role === 'read' ? `„${noteName(n)}“ von ${r.ownerName} – nur zum Lesen` : `„${noteName(n)}“ von ${r.ownerName} – ihr schreibt jetzt gemeinsam`);
 }
-setTimeout(lvOpenPending, 700);
+setTimeout(() => { if (!window.linkGate) lvOpenPending(); }, 700);   // im Browser fragt invite.js zuerst

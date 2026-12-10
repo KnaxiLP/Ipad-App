@@ -268,7 +268,7 @@ async function shOpenPending() {
   await openNote(n);
   toast(r.role === 'read' ? `„${noteName(n)}“ von ${r.ownerName} – nur zum Lesen` : `„${noteName(n)}“ von ${r.ownerName} – du kannst mitbearbeiten`);
 }
-setTimeout(shOpenPending, 600);
+setTimeout(() => { if (!window.linkGate) shOpenPending(); }, 600);   // im Browser fragt invite.js zuerst
 
 // Menü: „Teilen & Berechtigungen“ nur bei teilbaren Notizen
 $('#note-share').addEventListener('click', () => { $('#more-dialog').close(); shDialog(); });
