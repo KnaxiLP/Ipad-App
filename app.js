@@ -102,7 +102,7 @@ document.addEventListener('click', (e) => {
 // ---------- Start ----------
 function updateClock() {
   const now = new Date();
-  $('#clock').textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  if ($('#clock')) $('#clock').textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   $('#date').textContent = now.toLocaleDateString('de-DE', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
@@ -112,9 +112,10 @@ function updateClock() {
 }
 
 function updateStats() {
-  $('#stat-todos').textContent = todos.filter((t) => !t.done && !t.hw).length;   // nur private, ohne Hausaufgaben
+  // Zahlen der Startseite zeigen jetzt die Widgets (widgets.js) – hier nur noch, falls vorhanden
+  if ($('#stat-todos')) $('#stat-todos').textContent = todos.filter((t) => !t.done && !t.hw).length;
   const avg = window.gradeAverage ? window.gradeAverage() : null;
-  $('#stat-grade').textContent = avg == null ? '–' : formatGrade(avg);
+  if ($('#stat-grade')) $('#stat-grade').textContent = avg == null ? '–' : formatGrade(avg);
 }
 
 // ---------- Aufgaben ----------

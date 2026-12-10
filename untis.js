@@ -390,6 +390,7 @@ function renderUntisHome() {
   // Hausaufgaben bis zum nächsten Schultag (freitags: bis Montag), dazu Überfälliges
   const nsd = untisNextSchoolDay(d), until = untisIso(nsd);
   const due = untisHw().filter((t) => !t.done && t.hw.due <= until);
+  if (!$('#stat-hw')) return;
   const hc = $('#stat-hw').closest('.card');
   hc.hidden = !untisHw().length;
   $('#stat-hw').textContent = due.length;
@@ -482,10 +483,6 @@ async function untisBackground() {
 setInterval(untisBackground, 60 * 1000);
 setTimeout(untisBackground, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.dataset.view === 'untis') untisSync(); });
-// Startseite: Karten führen zum Stundenplan bzw. zu den Aufgaben
-$('#stat-untis').closest('.card').addEventListener('click', () => showView('untis'));
-$('#stat-changes').closest('.card').addEventListener('click', () => showView('untis'));
-$('#stat-hw').closest('.card').addEventListener('click', () => showView('homework'));
 renderUntisSettings();
 renderUntisHome();
 if (document.body.dataset.view === 'untis') untisSync();

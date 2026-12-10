@@ -281,7 +281,6 @@ function renderExamsHome() {
   el.textContent = next.su;
   $('#stat-exam-sub').textContent = `${next.kind} ${examCountdown(next.date)}`;
 }
-$('#stat-exam').closest('.card').addEventListener('click', () => showView('exams'));
 
 window.addEventListener('viewchange', (e) => {
   if (e.detail === 'exams') renderExams();

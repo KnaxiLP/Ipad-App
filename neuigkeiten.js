@@ -5,6 +5,17 @@
 
 const CHANGELOG = [
   {
+    v: '11.17.0-beta', date: '2026-12-10', title: 'Startseite mit Widgets',
+    neu: [
+      'Die Startseite besteht jetzt aus Widgets – unter Einstellungen → „Startseite“ ein- und ausschalten, sortieren und Größe wählen',
+      'Neu: Stundenplan heute (nach Schulschluss schon morgen), Schulschluss-Countdown mit Pausen',
+      'Neu: Hausaufgaben zum direkten Abhaken, Prüfungs-Countdown, Woche im Blick (Tag antippen → Kalender)',
+      'Neu: Zuletzt bearbeitete Notizen, private Aufgaben mit Schnell-Eingabe, Notizzettel',
+      'Neu: Lern-Timer (25 min lernen, 5 min Pause) und Ferien-Countdown',
+      'Die bisherigen Kacheln (Uhr, Nächste Stunde, Notenschnitt …) sind jetzt auch Widgets, teils mit mehr Infos in „Mittel“'
+    ]
+  },
+  {
     v: '11.16.1-beta', date: '2026-12-10', title: 'Aufgaben und Hausaufgaben getrennt',
     neu: [
       '„Aufgaben“ ist jetzt nur noch für Privates – Hausaufgaben erscheinen dort nicht mehr',

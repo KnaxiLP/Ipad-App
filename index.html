@@ -39,15 +39,8 @@
       <!-- Start -->
       <section class="view active" id="view-home">
         <header class="view-header"><h2 id="greeting">Hallo!</h2><p class="subtitle" id="date"></p></header>
-        <div class="grid">
-          <div class="card big-clock"><div id="clock">--:--</div><div class="muted">Aktuelle Uhrzeit</div></div>
-          <div class="card ut-go" hidden><div class="stat" id="stat-untis">–</div><div class="muted" id="stat-untis-sub">Stundenplan</div></div>
-          <div class="card ut-go" hidden><div class="stat" id="stat-hw">0</div><div class="muted" id="stat-hw-sub">Hausaufgaben</div></div>
-          <div class="card ut-go" hidden><div class="stat" id="stat-exam">–</div><div class="muted" id="stat-exam-sub">Schulaufgabe</div></div>
-          <div class="card ut-go ut-alert" hidden><div class="stat" id="stat-changes">0</div><div class="muted">Änderungen im Plan</div></div>
-          <div class="card"><div class="stat" id="stat-todos">0</div><div class="muted">offene Aufgaben</div></div>
-          <div class="card"><div class="stat" id="stat-grade">–</div><div class="muted">Notenschnitt</div></div>
-        </div>
+        <div class="widgets" id="widgets"></div>
+        <div class="w-foot"><button type="button" class="btn link small" id="w-customize">Startseite anpassen</button></div>
       </section>
 
       <!-- Stundenplan (Untis) -->
@@ -344,6 +337,7 @@
         <div id="account-settings"></div>
         <div id="cloud-settings"></div>
         <div id="settings-list"></div>
+        <div id="widget-settings"></div>
         <div id="untis-settings"></div>
         <div id="orbit-settings"></div>
         <h3 class="set-title">Daten</h3>
@@ -667,6 +661,7 @@
   <script src="cloud.js"></script>
   <script src="live.js"></script>
   <script src="seitenleiste.js"></script>
+  <script src="widgets.js"></script>
   <script src="neuigkeiten.js"></script>
 </body>
 </html>
