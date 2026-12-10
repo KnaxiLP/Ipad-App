@@ -2989,6 +2989,10 @@ async function libDelete(n) {
   toast('Notiz gelöscht');
 }
 
+const libHasNote = () => !!(note && !(typeof isEmpty === 'function' && isEmpty(note)));
+// Escape ohne Notiz dahinter: nicht auf eine leere Notiz springen
+$('#notes-dialog').addEventListener('cancel', (e) => { if (!libHasNote()) e.preventDefault(); });
+
 function libSortCache() {
   const by = { updated: (a, b) => b.updated - a.updated, created: (a, b) => (b.created || 0) - (a.created || 0), name: (a, b) => noteName(a).localeCompare(noteName(b), 'de') };
   notesCache.sort(by[libSort] || by.updated);
@@ -3001,6 +3005,8 @@ function renderNotesList() {
   $('#lib-title').textContent = inFolder ? fname : 'Meine Notizen';
   $('#lib-back').hidden = !inFolder;
   $('#lib-home').hidden = inFolder;
+  // ✕ führt zurück zur offenen Notiz – gibt es keine (oder nur eine leere), gibt es auch kein ✕
+  $('#lib-close').hidden = !libHasNote();
   $('#lib-folder-btn').hidden = !inFolder;
   $('#lib-sort').value = libSort;
   const q = $('#notes-search').value.trim().toLowerCase();

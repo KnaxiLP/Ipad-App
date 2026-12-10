@@ -65,6 +65,7 @@ pp.innerHTML = `
       <button type="button" data-pm="tri" aria-label="Farbdreieck">◭</button>
       <button type="button" data-pm="sq" aria-label="Farbviereck">▦</button>
     </span>
+    <button type="button" class="pp-btn" id="pp-pin" aria-label="Anheften (bleibt offen)" title="Anheften – bleibt offen, auch wenn du daneben tippst"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6l-1 5 3.5 3.5v1.5h-11V12L10 8.5z"/><path d="M12 13.5v7"/></svg></button>
     <button type="button" class="pp-btn" id="pp-fold" aria-label="Einklappen">▾</button>
     <button type="button" class="pp-btn" id="pp-close" aria-label="Schließen">✕</button>
   </div>
@@ -410,6 +411,26 @@ function ppToggle(anchor) {
   else ppClose();
 }
 window.addEventListener('viewchange', () => { if (document.body.dataset.view !== 'notes') ppClose(); });
+
+// Daneben tippen schließt das Panel – außer es ist angeheftet (📌). Ein Tipp aufs Blatt schließt nur,
+// zeichnet aber keinen Punkt. Das aktive Farbfeld / die aktive Stärke schalten das Panel selbst um.
+let ppPinned = store.get('ppPinned', false);
+const ppPinBtn = pp.querySelector('#pp-pin');
+const ppPinShow = () => { ppPinBtn.classList.toggle('on', ppPinned); ppPinBtn.setAttribute('aria-pressed', ppPinned); };
+ppPinBtn.addEventListener('click', () => {
+  ppPinned = !ppPinned;
+  store.set('ppPinned', ppPinned);
+  ppPinShow();
+  toast(ppPinned ? 'Angeheftet – bleibt offen' : 'Schließt beim Tippen daneben');
+});
+ppPinShow();
+document.addEventListener('pointerdown', (e) => {
+  if (pp.hidden || ppPinned || pp.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('.pp-open, #color-group .swatch.active, #size-group .size.active')) return;
+  ppClose();
+  if (e.target.closest && e.target.closest('#pages')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pp.hidden) ppClose(); });
 window.addEventListener('noteopen', () => { if (note && note.kind) ppClose(); });
 
 renderColors();

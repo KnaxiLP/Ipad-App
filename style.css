@@ -1366,7 +1366,7 @@ dialog.library[open] { display: flex; }
   .toolbar .tool.pp-open { width: 26px; }
 }
 .pen-panel {
-  position: fixed; z-index: 60; width: 268px; max-height: calc(100dvh - 16px); overflow: auto;
+  position: fixed; z-index: 60; width: 292px; max-height: calc(100dvh - 16px); overflow: auto;
   background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 18px;
   box-shadow: 0 14px 44px rgba(0, 0, 0, .28); touch-action: pan-y; overscroll-behavior: contain; -webkit-user-select: none; user-select: none;
 }
@@ -1897,3 +1897,13 @@ body[data-note-tool="lasso"] #size-group, body[data-note-tool="select"] #size-gr
 @media (max-width: 560px) { .lib-paste span { display: none; } .lib-paste { padding: 8px 10px; } }
 .lg-remember { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
 #link-chooser { width: min(460px, calc(100vw - 32px)); }
+
+/* Farb-Panel: Anheften */
+#pp-pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; transform: rotate(35deg); transition: transform .15s; }
+#pp-pin.on { background: var(--accent); color: #fff; }
+#pp-pin.on svg { transform: none; fill: currentColor; }
+#pp-pin { display: grid; place-items: center; }
+
+.pen-panel .pp-body { display: flex; flex-direction: column; align-items: center; }
+.pen-panel .pp-body > :not(.pp-field):not(.pp-hue) { align-self: stretch; }
+.pp-grip { display: none; }   /* Kopf bleibt ziehbar, Platz für den Titel */
