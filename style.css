@@ -2270,3 +2270,26 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 .palette-dots { display: flex; flex-wrap: wrap; gap: 8px; flex: 0 1 auto; }
 .palette-pick { width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
 .palette-pick.active { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+
+/* ---------- Navigation bearbeiten ---------- */
+.nav-item.nav-off { display: none; }
+.sidebar.nav-editing .nav-item.nav-off { display: flex; opacity: .4; }
+.nav-edit-btn { margin: auto 0 0; align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; padding: 10px 12px; cursor: pointer; border-radius: 10px; }
+.nav-edit-btn:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.sidebar.nav-editing .nav-item { cursor: default; }
+.sidebar.nav-editing .nav-item.active { background: none; color: inherit; font-weight: inherit; }
+.nav-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.nav-eye, .nav-grip { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); font-style: normal; }
+.nav-eye { cursor: pointer; }
+.nav-eye::before { content: '👁'; font-size: 16px; }
+.nav-off .nav-eye::before { content: '🚫'; font-size: 14px; }
+.nav-eye.fixed { cursor: default; opacity: .35; }
+.nav-eye.fixed::before { content: '🔒'; font-size: 13px; }
+.nav-grip { cursor: grab; touch-action: none; }
+.nav-grip::before { content: '≡'; font-size: 22px; line-height: 1; }
+.nav-item.nav-dragging { background: var(--card) !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); position: relative; z-index: 2; }
+.nav-row-ico .ico { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 700px) {
+  .nav-edit-btn { display: none; }      /* schmal: Bearbeiten über Einstellungen → Darstellung */
+}
+.switch input:disabled + span { opacity: .45; }

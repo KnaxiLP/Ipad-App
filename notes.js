@@ -1525,27 +1525,46 @@ function textAt(i, x, y) {
 // Nur ein echter Tipp: Ziehen/Scrollen/Schreiben bleibt wie immer, der Tipp-Punkt wird verworfen.
 let textTap = null;
 const TEXT_TAP_TOOLS = new Set(['pen', 'ball', 'brush', 'marker']);
+const TEXT_TAP_PAD = 22;        // so großzügig zählt ein Tipp neben dem Text noch als „im Feld“ (Seiten-Einheiten)
 function textTapDown(e, canvas) {
   textTap = null;
-  if (editor || !note || note.kind || (typeof shRO === 'function' && shRO())) return;
+  if (!note || note.kind || (typeof shRO === 'function' && shRO())) return;
   if (window.noteTool === 'text') return;                      // das Text-Werkzeug macht das schon selbst
   if (!TEXT_TAP_TOOLS.has(window.noteTool) && e.pointerType !== 'touch') return;
   if (e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2))) return;   // Radierer-Ende
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
   const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
-  const k = textAt(i, x, y);
+  // das Feld, dessen Rand am nächsten liegt (innen = 0) – auch knapp daneben getippt zählt
+  const list = note.pages[i].strokes;
+  let k = -1, best = Infinity;
+  for (let j = list.length - 1; j >= 0; j--) {
+    const t = list[j];
+    if (t.tool !== 'text' || !textHit(t, x, y, TEXT_TAP_PAD)) continue;
+    const h = textHeight(t), d = Math.hypot(Math.max(t.x - x, 0, x - t.x - t.w), Math.max(t.y - y, 0, y - t.y - h));
+    if (d < best) { best = d; k = j; }
+  }
   if (k < 0) return;
-  textTap = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t: performance.now(), i, x, y, ref: note.pages[i].strokes[k] };
+  textTap = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t: performance.now(), i, x, y, ref: list[k] };
+}
+// Länge eines Strichs in Seiten-Einheiten (für „war das ein Tipp oder ein kleiner Strich?“)
+function strokeLength(st) {
+  const p = st.pts || [];
+  let L = 0;
+  for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
+  return L;
 }
 function textTapUp(e) {
   const tt = textTap;
   if (!tt || e.pointerId !== tt.id) return false;
   textTap = null;
-  if (e.type !== 'pointerup' || performance.now() - tt.t > 350 || Math.hypot(e.clientX - tt.x0, e.clientY - tt.y0) > 8) return false;
+  // ein Tipp: kurz (auch ein bedächtiger Stift-Tipp) und kaum bewegt (Stift wackelt beim Aufsetzen etwas)
+  if (e.type !== 'pointerup' || performance.now() - tt.t > 600 || Math.hypot(e.clientX - tt.x0, e.clientY - tt.y0) > 14) return false;
+  if (active && active.id === e.pointerId && active.stroke && strokeLength(active.stroke) > 12) return false;   // doch geschrieben
+  if (touches.size > 1) return false;
+  if (active && active.id === e.pointerId) cancelActive();      // den Punkt vom Tippen nicht behalten
+  if (editor) commitEditor();                                   // anderes Feld war noch offen
   const k = note.pages[tt.i].strokes.indexOf(tt.ref);
   if (k < 0) return false;
-  if (active && active.id === e.pointerId) cancelActive();      // den Punkt vom Tippen nicht behalten
-  if (touches.size > 1) return false;
   openEditor(tt.i, k, tt.x, tt.y);
   return true;
 }

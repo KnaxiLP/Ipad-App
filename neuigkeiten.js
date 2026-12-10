@@ -5,6 +5,18 @@
 
 const CHANGELOG = [
   {
+    v: '11.20.0-beta', date: '2026-12-10', title: 'Navigation anpassen',
+    neu: [
+      'Die Navigation links lässt sich anpassen: unten „Bearbeiten“, dann am ≡ ziehen zum Sortieren und mit dem Auge Bereiche aus- oder einblenden',
+      'Dasselbe unter Einstellungen → Darstellung → Navigation (auch für die Leiste unten auf schmalen Bildschirmen)',
+      'Start und Einstellungen bleiben immer sichtbar'
+    ],
+    fix: [
+      'Textfelder antippen klappt zuverlässiger: auch knapp daneben, auch bei einem langsameren Stift-Tipp',
+      'Ein anderes Textfeld antippen, während eins offen ist, wechselt jetzt direkt dorthin'
+    ]
+  },
+  {
     v: '11.19.0-beta', date: '2026-12-10', title: 'Übersichtliche Einstellungen',
     neu: [
       'Einstellungen als Übersicht mit Kategorien (Konto, Darstellung, Startseite, Stift, Werkzeugleiste, Papier & Text, Stundenplan, Klasse) – jede öffnet eine eigene Seite',

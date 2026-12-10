@@ -83,7 +83,7 @@ const SET_PAGES = [
   { id: 'account', title: 'Konto & Cloud', color: '#0a84ff', icon: SET_ICON('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'),
     sub: () => (typeof account !== 'undefined' && account ? account.email : 'Nicht angemeldet') },
   { id: 'look', title: 'Darstellung', color: '#af52de', icon: SET_ICON('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/>'),
-    sub: () => `${{ auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }[store.get('theme', 'auto')]} · ${(PALETTES[store.get('palette', 'orbit')] || PALETTES.orbit)[0]}` },
+    sub: () => `${{ auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }[store.get('theme', 'auto')]} · ${(PALETTES[store.get('palette', 'orbit')] || PALETTES.orbit)[0]} · Navigation` },
   { id: 'home', title: 'Startseite', color: '#ff9f0a', icon: SET_ICON('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="17" height="7" rx="1.5"/>'),
     sub: () => { const n = typeof wCfg !== 'undefined' ? wCfg.filter((w) => w.on).length : 0; return n === 1 ? '1 Widget' : `${n} Widgets`; } },
   { id: 'pen', title: 'Stift & Schreiben', color: '#34c759', icon: SET_ICON('<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 013 3L8 18.5z"/><path d="M13.5 7l3 3"/>'),
