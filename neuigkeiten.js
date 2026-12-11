@@ -5,6 +5,17 @@
 
 const CHANGELOG = [
   {
+    v: '11.30.0-beta', date: '2026-12-11', title: 'Lernvideo-Studio',
+    neu: [
+      'Aus dem Erklär-Video wird das Lernvideo-Studio (Entwickler-Tools → Sonstiges): Format quer 16:9 oder hochkant A4',
+      'Folien: animierte Titel-Folie, leere Seite (kariert, liniert, Punkte), Notiz-Seiten (einzeln oder alle), Bilder – mit Spickzettel je Folie, den nur du siehst',
+      'Beim Aufnehmen: Stift, Textmarker, Radierer, Pfeil/Linie/Rechteck/Kreis, Text, Zeiger, Rückgängig/Wiederholen, mit zwei Fingern zoomen und verschieben, Kamera-Bubble, Countdown, Pause, ★ Kapitel, ↺ Nochmal',
+      'Schnitt: Teile teilen, kürzen, löschen, „Ab hier neu“, weiter aufnehmen; Kapitel als Einblendung, Untertitel (automatisch per Spracherkennung oder von Hand), Intro & Outro animiert',
+      'Video erstellen: 1080p (MP4 auf dem iPad), Lautstärke-Ausgleich, Kapitel-Liste zum Kopieren; Striche erscheinen im Video so, wie sie geschrieben wurden',
+      'Das Projekt bleibt gespeichert – auch nach einem Neustart weitermachen'
+    ]
+  },
+  {
     v: '11.29.0-beta', date: '2026-12-11', title: 'Entwickler-Tools: Erklär-Video',
     neu: [
       'Entwickler-Tools: unter Info 7× auf „Version“ tippen – ausschalten unter Einstellungen → Allgemein → Entwickler',
