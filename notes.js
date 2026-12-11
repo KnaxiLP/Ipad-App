@@ -1521,8 +1521,9 @@ function textAt(i, x, y) {
   return -1;
 }
 
-// Mit jedem Stift (oder dem Finger) kurz in ein Textfeld tippen = Textfeld bearbeiten.
-// Nur ein echter Tipp: Ziehen/Scrollen/Schreiben bleibt wie immer, der Tipp-Punkt wird verworfen.
+// Mit dem FINGER kurz in ein Textfeld tippen = Textfeld bearbeiten (egal welches Werkzeug gewählt ist).
+// Der Stift schreibt auf Textfeldern ganz normal. Nur ein echter Tipp: Scrollen bleibt Scrollen.
+// (Maus am Surface zählt wie der Finger, solange ein Schreib-Werkzeug gewählt ist.)
 let textTap = null;
 const TEXT_TAP_TOOLS = new Set(['pen', 'ball', 'brush', 'marker']);
 const TEXT_TAP_PAD = 22;        // so großzügig zählt ein Tipp neben dem Text noch als „im Feld“ (Seiten-Einheiten)
@@ -1530,8 +1531,10 @@ function textTapDown(e, canvas) {
   textTap = null;
   if (!note || note.kind || (typeof shRO === 'function' && shRO())) return;
   if (window.noteTool === 'text') return;                      // das Text-Werkzeug macht das schon selbst
-  if (!TEXT_TAP_TOOLS.has(window.noteTool) && e.pointerType !== 'touch') return;
-  if (e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2))) return;   // Radierer-Ende
+  if (e.pointerType === 'pen') return;                           // Stift schreibt – wählt keine Textfelder aus
+  if (e.pointerType === 'mouse' && !TEXT_TAP_TOOLS.has(window.noteTool)) return;
+  // Finger zeichnet gerade (Einstellung „Mit dem Finger zeichnen“): nur bei Schreib-Werkzeugen, nicht beim Radierer/Lasso
+  if (e.pointerType === 'touch' && fingerDraw && !TEXT_TAP_TOOLS.has(window.noteTool)) return;
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
   const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
   // das Feld, dessen Rand am nächsten liegt (innen = 0) – auch knapp daneben getippt zählt
@@ -1682,7 +1685,8 @@ $('#pages').addEventListener('click', (e) => {
   }
   // andere Werkzeuge: ein click genau auf ein Textfeld (z. B. Finger-Tipp, der sonst verloren ging)
   if (note.kind || (typeof shRO === 'function' && shRO()) || active || performance.now() - textTapSkip < 700) return;
-  if (!TEXT_TAP_TOOLS.has(window.noteTool)) return;
+  if (performance.now() - lastPenTime < 800) return;             // kam vom Stift – der wählt nichts aus
+  if (fingerDraw && !TEXT_TAP_TOOLS.has(window.noteTool)) return;
   const k = textAt(i, x, y);
   if (k >= 0) openEditor(i, k, x, y);
 }, true);

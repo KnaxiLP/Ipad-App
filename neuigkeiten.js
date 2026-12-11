@@ -5,6 +5,11 @@
 
 const CHANGELOG = [
   {
+    v: '11.20.2-beta', date: '2026-12-11', title: 'Textfelder mit dem Finger auswählen',
+    neu: ['Textfelder wählt man jetzt mit dem Finger aus (antippen) – egal welches Werkzeug gerade gewählt ist'],
+    fix: ['Der Stift öffnet keine Textfelder mehr beim Antippen – er schreibt auf Textfeldern ganz normal']
+  },
+  {
     v: '11.20.1-beta', date: '2026-12-10', title: 'Textfelder antippen auf dem iPad',
     fix: [
       'Textfelder ließen sich auf dem iPad kaum antippen: Safari beendet kurze Tipper oft als „abgebrochen“ – das zählt jetzt auch als Tipp (außer es wurde gescrollt)',
