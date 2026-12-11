@@ -272,21 +272,28 @@ function gdRender() {
   $('#gd-kind-hint').textContent = big ? 'Großer Leistungsnachweis' + (sub && !sub.saCount ? ' – Achtung: in diesem Fach sind keine Schulaufgaben eingestellt' : '') : 'Kleiner Leistungsnachweis';
   $('#gd-save').disabled = gd.value == null || !sub;
 }
-const gdSubject = () => (!$('#gd-subject-row').hidden ? subjects.find((s) => s.id === $('#gd-subject').value) : gd.sub);
+// Fach aus dem Dialog; „__new“ = Fach wird beim Speichern erst angelegt (Schnell-Eingabe aus dem Stundenplan)
+const gdSubject = () => {
+  if ($('#gd-subject-row').hidden) return gd.sub;
+  const v = $('#gd-subject').value;
+  if (v === '__new' && gd.newName) return { __new: true, name: gd.newName, saCount: gd.newSa || 0, grades: [] };
+  return subjects.find((s) => s.id === v);
+};
 $('#gd-subject').addEventListener('change', gdRender);
 
 // sub kann leer sein (z. B. aus der Erinnerung) – dann wählt man das Fach im Dialog
 function openGradeDialog(sub, g, preset = {}) {
   gd = g ? { sub, g, kind: g.kind, value: g.value, label: g.label, w: g.w || 1 }
-    : { sub, kind: preset.kind || 'sa', value: null, label: null, w: 1, examKey: preset.examKey };
+    : { sub, kind: preset.kind || 'sa', value: null, label: null, w: 1, examKey: preset.examKey, newName: preset.newName, newSa: preset.newSa };
   if (!g && sub && !sub.saCount && !preset.kind) gd.kind = 'ex';
   $('#grade-dialog-title').textContent = g ? `Note in ${sub.name} bearbeiten` : sub ? `Note in ${sub.name}` : 'Note eintragen';
   // Fach-Auswahl: beim Bearbeiten (zum Verschieben) und wenn noch kein Fach feststeht
   const showSub = !!g || !sub;
   $('#gd-subject-row').hidden = !showSub;
   $('#gd-subject-row span').textContent = g ? 'Fach (zum Verschieben ändern)' : 'Fach';
-  $('#gd-subject').innerHTML = (sub ? '' : '<option value="">Fach wählen …</option>') + subjects.map((s) => `<option value="${s.id}">${untisEsc(s.name)}</option>`).join('');
-  $('#gd-subject').value = sub ? sub.id : preset.subjectId || '';
+  $('#gd-subject').innerHTML = (sub ? '' : '<option value="">Fach wählen …</option>') + subjects.map((s) => `<option value="${s.id}">${untisEsc(s.name)}</option>`).join('') +
+    (!sub && preset.newName ? `<option value="__new">＋ Neues Fach „${untisEsc(preset.newName)}“</option>` : '');
+  $('#gd-subject').value = sub ? sub.id : preset.newName ? '__new' : preset.subjectId || '';
   $('#grade-label').value = g ? g.note || '' : preset.label || '';
   const d = g && g.date ? new Date(g.date) : preset.date ? new Date(preset.date + 'T12:00') : new Date();
   $('#gd-date').value = untisIso(d);
@@ -295,8 +302,13 @@ function openGradeDialog(sub, g, preset = {}) {
   $('#grade-dialog').showModal();
 }
 $('#gd-save').addEventListener('click', () => {
-  const target = gdSubject();
+  let target = gdSubject();
   if (!gd || gd.value == null || !target) return;
+  if (target.__new) {                              // Fach erst jetzt anlegen
+    target = { id: newId(), name: target.name, saCount: target.saCount, ratio: 'auto', grades: [] };
+    subjects.push(target);
+    toast(`Fach ${target.name} angelegt – Anzahl Schulaufgaben unter „Noten“ prüfen`);
+  }
   const dateVal = $('#gd-date').value ? new Date($('#gd-date').value + 'T12:00').getTime() : Date.now();
   const data = { value: gd.value, label: gd.label, kind: gd.kind, type: gd.kind === 'sa' ? 's' : 'm', note: $('#grade-label').value.trim(), date: dateVal };
   if (gd.kind !== 'sa' && gd.w && gd.w !== 1) data.w = gd.w;
@@ -325,6 +337,25 @@ $('#gd-delete').addEventListener('click', () => {
   $('#grade-dialog').close();
   saveSubjects();
 });
+
+// Schnell-Eingabe aus dem Stundenplan: Fach der Stunde, Datum der Stunde; gab es an dem Tag
+// eine Prüfung in dem Fach (Schulaufgaben-Planer), ist sie gleich vorausgewählt
+function gradeQuick(su, suLong, iso) {
+  const sub = subjectForExam({ su, suLong });
+  const x = typeof exams !== 'undefined' ? exams.find((e) => e.date === iso && e.su === su) : null;
+  const preset = { date: iso, kind: 'ex' };
+  if (x) Object.assign(preset, { kind: EXAM_TO_KIND[x.kind] || 'sonst', label: x.title || x.kind, examKey: examKey(x) });
+  if (!sub) {
+    preset.newName = (suLong || su || 'Fach').slice(0, 30);
+    preset.newSa = typeof exams !== 'undefined' && exams.some((e) => e.su === su && e.kind === 'Schulaufgabe') ? 2 : 0;
+  }
+  openGradeDialog(sub, null, preset);
+}
+// Beschriftung für den Knopf im Stundenplan (mit aktuellem Schnitt)
+function gradeQuickLabel(su, suLong) {
+  const sub = subjectForExam({ su, suLong }), avg = sub ? subjectAverage(sub) : null;
+  return avg != null ? `✏️ Note eintragen · Ø ${formatGrade(avg)}` : '✏️ Note eintragen';
+}
 
 // ---------- Fach anlegen / bearbeiten ----------
 let subjectTarget = null;

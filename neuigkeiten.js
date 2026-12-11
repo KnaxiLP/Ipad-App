@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.22.0-beta', date: '2026-12-11', title: 'Note direkt aus dem Stundenplan',
+    neu: [
+      'Im Stundenplan beim Antippen einer Stunde: „✏️ Note eintragen“ mit dem aktuellen Schnitt des Fachs',
+      'Fach und Datum der Stunde sind schon gesetzt; war an dem Tag eine Prüfung im Planer, auch Art und Titel',
+      'Gibt es das Fach bei den Noten noch nicht, wird es beim Speichern gleich angelegt'
+    ]
+  },
+  {
     v: '11.21.0-beta', date: '2026-12-11', title: 'Noten wie am bayerischen Gymnasium',
     neu: [
       'Noten werden nach § 28 GSO berechnet: Schnitt der Schulaufgaben und Schnitt der kleinen Leistungsnachweise – bei 2 Schulaufgaben 1 : 1, bei mehr als 2 im Verhältnis 2 : 1, ohne Schulaufgaben zählen nur die kleinen',

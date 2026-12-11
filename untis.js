@@ -309,12 +309,18 @@ function untisShowDetail(l) {
     row('Lehrkraft', l.teOrg ? `<s>${untisEsc(l.teOrg)}</s> → ${untisEsc(l.te)}` : untisEsc(l.te)) +
     row('Raum', l.roOrg ? `<s>${untisEsc(l.roOrg)}</s> → ${untisEsc(l.ro)}` : untisEsc(l.ro)) +
     row('Info', untisEsc(l.info)) + '</div>' +
-    `<button type="button" class="btn small ut-note-btn" id="ut-note">📝 Notiz zu ${untisEsc(l.suLong || l.su)}</button>` +
+    `<div class="ut-quick"><button type="button" class="btn small ut-note-btn" id="ut-note">📝 Notiz zu ${untisEsc(l.suLong || l.su)}</button>` +
+    (typeof gradeQuick === 'function' ? `<button type="button" class="btn small ut-note-btn" id="ut-grade">${untisEsc(gradeQuickLabel(l.su, l.suLong))}</button>` : '') + '</div>' +
     '<h4 class="ut-h4">Hausaufgaben</h4><ul class="ut-hwlist" id="ut-hwlist"></ul>' +
     '<form class="ut-hwform" id="ut-hwform"><input id="ut-hwtext" placeholder="Neue Hausaufgabe …" autocomplete="off">' +
     '<label class="ut-due">fällig <input type="date" id="ut-hwdue"></label>' + orbitShareSelect('ut-hwshare') + '<button type="submit" class="btn primary small">Eintragen</button></form>' +
     '<p class="muted small-text" id="ut-duehint"></p>';
   $('#ut-note').addEventListener('click', () => untisOpenNote(l));
+  // Schnell-Eingabe einer Note; danach den Schnitt im Knopf auffrischen
+  if ($('#ut-grade')) $('#ut-grade').addEventListener('click', () => {
+    gradeQuick(l.su, l.suLong, l.date);
+    $('#grade-dialog').addEventListener('close', () => { if ($('#ut-grade')) $('#ut-grade').textContent = gradeQuickLabel(l.su, l.suLong); }, { once: true });
+  });
   // Fälligkeit: nächste Stunde dieses Fachs (laut Untis), sonst eine Woche später
   const dueInput = $('#ut-hwdue'), hint = $('#ut-duehint');
   let touched = false;

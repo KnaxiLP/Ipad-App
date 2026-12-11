@@ -2333,3 +2333,5 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 @media (max-width: 700px) { .nav-badge { position: absolute; top: 2px; right: 50%; margin-right: -22px; margin-left: 0; } }
 .grade-row-label { width: 250px; }
 @media (max-width: 700px) { .grade-row-label { width: 100%; } }
+.ut-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ut-quick .ut-note-btn { margin-top: 0; }
