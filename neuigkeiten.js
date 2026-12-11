@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.33.1-beta', date: '2026-12-11', title: 'Whiteboard wirklich unendlich',
+    fix: [
+      'Whiteboard wächst jetzt auch beim Schieben: einfach in irgendeine Richtung scrollen – am Rand kommt immer neuer Platz dazu, ganz ohne zu schreiben',
+      'Whiteboard füllt den ganzen Bildschirm (kein Seitenrand mehr) und öffnet mitten auf der Fläche bzw. dort, wo dein Inhalt ist',
+      'Ältere Whiteboards werden beim Öffnen automatisch auf die große Fläche umgestellt'
+    ]
+  },
+  {
     v: '11.33.0-beta', date: '2026-12-11', title: 'Unendliches Whiteboard',
     neu: [
       'Das Whiteboard wächst jetzt in alle Richtungen: Schreibst du in die Nähe eines Rands – rechts, unten, links oder oben – kommt dort von selbst Platz dazu',

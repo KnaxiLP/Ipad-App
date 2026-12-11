@@ -2501,3 +2501,8 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 /* Seitenformat-Wahl im Notiz-Menü; Whiteboard ohne Seitenrand-Gefühl */
 #fmt-group button { font-size: 13px; }
 body.note-board .page-num { display: none; }
+/* Whiteboard: füllt die ganze Fläche, keine Seite mit Rand */
+body.note-board .pages-inner { max-width: none !important; padding: 0 !important; }
+body.note-board .page-row { margin: 0; }
+body.note-board .page { box-shadow: none; border-radius: 0; }
+body.note-board #add-page, body.note-board .page-ind { display: none !important; }
