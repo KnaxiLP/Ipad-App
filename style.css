@@ -2293,3 +2293,43 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
   .nav-edit-btn { display: none; }      /* schmal: Bearbeiten über Einstellungen → Darstellung */
 }
 .switch input:disabled + span { opacity: .45; }
+
+/* ---------- Noten (Bayern): Griff, Zeugnis-Schätzung, Dialoge, Erinnerung ---------- */
+.subject-head { justify-content: flex-start; }
+.subject-head .subject-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subject-grip { flex: none; width: 28px; height: 36px; margin-left: -8px; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; border-radius: 8px; }
+.subject-grip::before { content: '≡'; font-size: 22px; line-height: 1; }
+.subject-grip:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.subject-card.dragging { box-shadow: 0 14px 34px rgba(0, 0, 0, .22); transform: scale(1.01); position: relative; z-index: 3; }
+.subject-avg { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.subject-avg small { font-size: 11px; font-weight: 600; opacity: .9; margin-top: 2px; white-space: nowrap; }
+.grade-chip { display: inline-flex; align-items: center; gap: 4px; }
+.grade-chip small { font-size: 11px; font-weight: 600; opacity: .8; }
+.grade-chip sup { font-size: 10px; opacity: .8; }
+.grade-rule { margin: 4px 4px 20px; line-height: 1.45; }
+.gd-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 14px; color: var(--muted); }
+.gd-field select { font: inherit; font-size: 16px; padding: 9px 30px 9px 12px; border: 1px solid var(--border); border-radius: 12px; background-color: var(--bg); color: var(--text); }
+.gd-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.gd-kinds .chip { padding: 6px 11px; font-size: 14px; }
+.gd-kind-hint { margin: 6px 2px 10px; }
+.gd-row { display: flex; gap: 8px; }
+.gd-row .text-input { flex: 1; min-width: 0; }
+.gd-row input[type=date] { flex: none; height: 48px; padding: 0 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 15px; }
+.grade-option.picked { background: var(--gc); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--gc) 35%, transparent); }
+.gd-weight { margin-top: 12px; }
+.gd-weight .segmented { margin: 6px 0 0; }
+.sd-label { font-size: 14px; color: var(--muted); margin: 6px 2px 0; }
+.sd-hint { margin: 2px 2px 4px; line-height: 1.45; }
+.grade-remind { margin: 0 0 16px; border-left: 4px solid #f59e0b; }
+.gr-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.gr-head b { font-size: 17px; }
+.gr-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+.gr-t { flex: 1 1 200px; display: flex; flex-direction: column; min-width: 0; }
+.gr-t small { color: var(--muted); font-size: 13px; }
+.gr-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.gr-btns .btn { padding: 7px 12px; font-size: 14px; }
+.nav-item { position: relative; }
+.nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #f59e0b; color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+@media (max-width: 700px) { .nav-badge { position: absolute; top: 2px; right: 50%; margin-right: -22px; margin-left: 0; } }
+.grade-row-label { width: 250px; }
+@media (max-width: 700px) { .grade-row-label { width: 100%; } }

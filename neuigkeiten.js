@@ -5,6 +5,18 @@
 
 const CHANGELOG = [
   {
+    v: '11.21.0-beta', date: '2026-12-11', title: 'Noten wie am bayerischen Gymnasium',
+    neu: [
+      'Noten werden nach § 28 GSO berechnet: Schnitt der Schulaufgaben und Schnitt der kleinen Leistungsnachweise – bei 2 Schulaufgaben 1 : 1, bei mehr als 2 im Verhältnis 2 : 1, ohne Schulaufgaben zählen nur die kleinen',
+      'Je Fach einstellbar: Anzahl der Schulaufgaben (keine bis 4) und – falls deine Schule abweicht – das Verhältnis',
+      'Beim Eintragen die Art wählen: Schulaufgabe, Kurzarbeit, Ex, Test, Abfrage, Referat, Mündlich – mit Datum; kleine Nachweise auch halb oder doppelt gewichtet',
+      'Neben dem Schnitt steht „Zeugnis ≈“ als Schätzung (gerundet wird erst am Ende)',
+      'Noten antippen = bearbeiten, löschen oder in ein anderes Fach verschieben',
+      'Fächer am ≡ ziehen, um die Reihenfolge zu ändern',
+      'Erinnerung 2 Wochen nach einer Prüfung aus dem Schulaufgaben-Planer: „Note eintragen“, „Später“ (in 3 Tagen) oder „Keine Note“ – mit Zahl am Menüpunkt Noten'
+    ]
+  },
+  {
     v: '11.20.3-beta', date: '2026-12-11', title: 'Radierer lässt Textfelder stehen',
     fix: ['Der Radierer löscht keine Textfelder mehr – löschen geht über den Papierkorb (Textfeld mit dem Finger antippen) oder das Lasso']
   },
