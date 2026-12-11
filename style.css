@@ -2498,3 +2498,6 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 .hw-cell.done { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .hw-try { display: flex; flex-direction: column; gap: 8px; }
 .hw-try canvas { border-radius: 8px; border: 1px solid var(--border); }
+/* Seitenformat-Wahl im Notiz-Menü; Whiteboard ohne Seitenrand-Gefühl */
+#fmt-group button { font-size: 13px; }
+body.note-board .page-num { display: none; }

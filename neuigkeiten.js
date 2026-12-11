@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.32.0-beta', date: '2026-12-11', title: 'Querformat & Whiteboard',
+    neu: [
+      'Notizen im Querformat: Bibliothek → ＋ Neu → „▭ Notiz quer“; neue Seiten übernehmen das Format',
+      'Notiz-Menü (…) → Seitenformat: die aktuelle Seite auf Hochkant oder Quer umstellen',
+      'Whiteboard: eine große, gepunktete Fläche ohne Seitenumbrüche – wächst beim Schreiben nach unten von selbst mit (oder „＋ Mehr Platz“)',
+      'Einstellungen → Notizen: Seitenformat für neue Notizen (Hochkant oder Quer)'
+    ]
+  },
+  {
     v: '11.31.0-beta', date: '2026-12-11', title: 'Handschrift-Werkzeuge',
     neu: [
       'Meine Handschrift (Entwickler-Tools → Sonstiges): jedes Zeichen einmal oder öfter zwischen die Linien schreiben – danach wird getippter Text zu deiner Schrift, mit kleiner natürlicher Abwechslung',
