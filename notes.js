@@ -6131,14 +6131,29 @@ $('#po-add').addEventListener('click', () => {
   renderPageOverview();
 });
 
-// ---------- Stift-Favoriten ----------
-// Bis zu 4 gespeicherte Kombinationen aus Werkzeug, Farbe und Dicke. Antippen = umschalten,
-// lange drücken (oder Rechtsklick) = entfernen, ＋ = aktuellen Stift merken.
-const FAV_MAX = 4;
+// ---------- Favoriten ----------
+// Gespeicherte Werkzeuge: Stifte und Text mit Farbe und Dicke, der Radierer mit Größe und Art,
+// alle anderen (Lasso, Laser, Formel …) als schneller Knopf. Antippen = umschalten,
+// lange drücken (oder Rechtsklick) = entfernen, ☆ = aktuelles Werkzeug merken. Anzahl: Einstellungen.
+let FAV_MAX = store.get('favMax', 4);
 let penFavs = store.get('penFavs', []);
+const FAV_COLORED = new Set(['pen', 'ball', 'brush', 'marker', 'text']);   // Text nimmt Farbe/Größe des Stifts
+const favKey = (t) => (t === 'marker' ? 'marker' : 'pen');
+const TOOL_NAMES = { pen: 'Füller', ball: 'Kugelschreiber', brush: 'Pinsel', marker: 'Textmarker', text: 'Text', eraser: 'Radierer', lasso: 'Lasso', select: 'Auswahl-Pfeil', laser: 'Laserpointer', snote: 'Side Notes', math: 'Formel', graph: 'Kurve', coord: 'Koordinatensystem' };
 
 function favColor(f) { return f.color || (f.tool === 'marker' ? MARKER_COLORS : PEN_COLORS)[f.c] || '#1c1c1e'; }
-function favActive(f) { const k = f.tool === 'marker' ? 'marker' : 'pen'; return tool === f.tool && (k === 'marker' ? MARKER_COLORS : PEN_COLORS)[colorSel[k]] === favColor(f) && size === f.size; }
+function favActive(f) {
+  if (tool !== f.tool) return false;
+  if (FAV_COLORED.has(f.tool)) { const k = favKey(f.tool); return (k === 'marker' ? MARKER_COLORS : PEN_COLORS)[colorSel[k]] === favColor(f) && size === f.size; }
+  if (f.tool === 'eraser') return size === f.size && (!f.mode || f.mode === eraserMode);
+  return true;
+}
+function favSame(a, b) {
+  if (a.tool !== b.tool) return false;
+  if (FAV_COLORED.has(a.tool)) return favColor(a) === favColor(b) && a.size === b.size;
+  if (a.tool === 'eraser') return a.size === b.size && a.mode === b.mode;
+  return true;
+}
 
 function renderFavs() {
   const g = $('#fav-group');
@@ -6146,11 +6161,14 @@ function renderFavs() {
   g.innerHTML = '';
   penFavs.forEach((f, j) => {
     const b = document.createElement('button');
-    b.className = 'tool fav' + (favActive(f) ? ' active' : '');
-    b.style.setProperty('--c', favColor(f));
+    const colored = FAV_COLORED.has(f.tool);
+    b.className = 'tool fav' + (colored ? '' : ' fav-plain') + (favActive(f) ? ' active' : '');
+    if (colored) b.style.setProperty('--c', favColor(f));
     const icon = document.querySelector(`#toolbar [data-tool="${f.tool}"] svg`);
-    b.innerHTML = (icon ? icon.outerHTML : '') + `<i style="width:${sizeDot(f.size)}px;height:${sizeDot(f.size)}px"></i>`;
-    b.title = 'Favorit – lange drücken zum Entfernen';
+    const dot = colored || f.tool === 'eraser' ? `<i style="width:${sizeDot(f.size)}px;height:${sizeDot(f.size)}px"></i>` : '';
+    b.innerHTML = (icon ? icon.outerHTML : TOOL_NAMES[f.tool] || f.tool) + dot;
+    b.title = `${TOOL_NAMES[f.tool] || f.tool} – Favorit (lange drücken zum Entfernen)`;
+    b.setAttribute('aria-label', `Favorit: ${TOOL_NAMES[f.tool] || f.tool}`);
     let timer = 0, long = false;
     b.addEventListener('pointerdown', () => { long = false; timer = setTimeout(() => { long = true; removeFav(j); }, 650); });
     const stop = () => clearTimeout(timer);
@@ -6164,18 +6182,20 @@ function renderFavs() {
   if (penFavs.length < FAV_MAX) {
     const add = document.createElement('button');
     add.className = 'tool fav-add';
-    add.setAttribute('aria-label', 'Aktuellen Stift als Favorit merken');
-    add.title = 'Aktuellen Stift als Favorit merken';
+    add.setAttribute('aria-label', 'Aktuelles Werkzeug als Favorit merken');
+    add.title = 'Aktuelles Werkzeug als Favorit merken';
     add.textContent = '☆';
     add.addEventListener('click', () => {
-      if (!['pen', 'ball', 'brush', 'marker'].includes(tool)) return toast('Erst Füller, Kugelschreiber, Pinsel oder Textmarker wählen');
-      const k = tool === 'marker' ? 'marker' : 'pen';
-      const f = { tool, color: (k === 'marker' ? MARKER_COLORS : PEN_COLORS)[colorSel[k]], size };
-      if (penFavs.some((x) => x.tool === f.tool && favColor(x) === f.color && x.size === f.size)) return toast('Diesen Stift gibt es schon als Favorit');
+      if (!TOOL_NAMES[tool]) return toast('Erst ein Werkzeug wählen');
+      let f;
+      if (FAV_COLORED.has(tool)) { const k = favKey(tool); f = { tool, color: (k === 'marker' ? MARKER_COLORS : PEN_COLORS)[colorSel[k]], size }; }
+      else if (tool === 'eraser') f = { tool, size, mode: eraserMode };
+      else f = { tool };
+      if (penFavs.some((x) => favSame(x, f))) return toast('Das gibt es schon als Favorit');
       penFavs = penFavs.concat(f);
       store.set('penFavs', penFavs);
       renderFavs();
-      toast('Als Favorit gespeichert');
+      toast(`${TOOL_NAMES[tool]} als Favorit gespeichert`);
     });
     g.append(add);
   }
@@ -6184,13 +6204,20 @@ function renderFavs() {
 function applyFav(f) {
   const btn = document.querySelector(`#toolbar [data-tool="${f.tool}"]`);
   if (btn) btn.click();
-  const k = f.tool === 'marker' ? 'marker' : 'pen', pal = k === 'marker' ? MARKER_COLORS : PEN_COLORS, c = favColor(f);
-  let i = pal.indexOf(c);
-  if (i < 0) { i = colorSel[k]; pal[i] = c; store.set(k === 'marker' ? 'markerPalette' : 'penPalette', pal.slice()); }
-  colorSel[k] = i;
-  store.set('noteColors', colorSel);
-  setSize(f.size);
-  renderColors();
+  if (FAV_COLORED.has(f.tool)) {
+    const k = favKey(f.tool), pal = k === 'marker' ? MARKER_COLORS : PEN_COLORS, c = favColor(f);
+    let i = pal.indexOf(c);
+    if (i < 0) { i = colorSel[k]; pal[i] = c; store.set(k === 'marker' ? 'markerPalette' : 'penPalette', pal.slice()); }
+    colorSel[k] = i;
+    store.set('noteColors', colorSel);
+    setSize(f.size);
+    renderColors();
+  } else if (f.tool === 'eraser') {
+    if (f.mode) { eraserMode = f.mode; store.set('eraserMode', f.mode); }
+    if (f.size) setSize(f.size);
+    renderColors();
+  }
+  renderFavs();
 }
 
 function removeFav(j) {
@@ -6199,6 +6226,7 @@ function removeFav(j) {
   store.set('penFavs', penFavs);
   renderFavs();
 }
+function setFavMax(n) { FAV_MAX = n; store.set('favMax', n); renderFavs(); }
 
 // ---------- Kurven-Werkzeug ----------
 // Punkte in ein Koordinatensystem tippen (rasten auf den Kästchen ein) → die App legt eine
@@ -6723,17 +6751,18 @@ function tgSetup() {
     pop.className = 'tg-pop';
     pop.hidden = true;
     pop.setAttribute('role', 'menu');
-    btns[0].before(wrap);
-    items.forEach(([q, label]) => {
-      const b = main.querySelector(q);
-      if (!b) return;
+    // Gruppe steht dort, wo ihr erstes Werkzeug (in der eingestellten Reihenfolge) steht
+    const byDom = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    btns.sort(byDom)[0].before(wrap);
+    btns.forEach((b) => {
+      const label = (items.find(([q]) => b.matches(q)) || [])[1] || '';
       const l = document.createElement('span');
       l.className = 'tg-label';
       l.textContent = label;
       b.append(l);
       pop.append(b);
-      // Werkzeug aus dem Menü gewählt → Menü zu
-      b.addEventListener('click', () => tgClose());
+      // Werkzeug aus dem Menü gewählt → Menü zu (nur einmal anhängen, auch wenn die Leiste neu aufgebaut wird)
+      if (!b.dataset.tgBound) { b.dataset.tgBound = '1'; b.addEventListener('click', () => tgClose()); }
     });
     wrap.append(head, pop);
     const g = { id, wrap, head, pop, btns };
@@ -6746,12 +6775,23 @@ function tgSetup() {
       else tgShow(g);
     });
   }
+  if (tgSetup.done) return;   // die folgenden Listener nur beim ersten Aufbau
+  tgSetup.done = true;
   // nach jedem Werkzeugwechsel (die Original-Listener laufen vorher)
   document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', tgUpdate));
   $('#ruler-toggle').addEventListener('click', tgUpdate);
   document.addEventListener('pointerdown', (e) => { if (tgOpen && !tgOpen.wrap.contains(e.target)) tgClose(); }, true);
   window.addEventListener('resize', () => tgClose());
   $('#pages').addEventListener('scroll', () => tgClose(), { passive: true });
+}
+// Gruppen wieder auflösen (die Knöpfe stehen dann einzeln in der Leiste)
+function tgTeardown() {
+  tgClose();
+  for (const g of tgGroups) {
+    for (const b of g.btns) { const l = b.querySelector('.tg-label'); if (l) l.remove(); g.wrap.before(b); }
+    g.wrap.remove();
+  }
+  tgGroups.length = 0;
 }
 
 // zuletzt benutzter, sichtbarer Werkzeug-Knopf der Gruppe (nur echte Werkzeuge, keine Aktionen)

@@ -2335,3 +2335,34 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 @media (max-width: 700px) { .grade-row-label { width: 100%; } }
 .ut-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ut-quick .ut-note-btn { margin-top: 0; }
+
+/* ---------- Aufgaben: mehrere Listen ---------- */
+.todo-lists { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 0 2px; margin-top: 8px; }
+.todo-lists .chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.todo-chip.active { background: var(--lc, var(--accent)); color: #fff; }
+.todo-chip small { opacity: .75; }
+.tl-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--lc); display: inline-block; }
+.todo-chip.active .tl-dot { background: #fff; }
+.tl-edit { font-style: normal; opacity: .85; margin-left: 2px; }
+.list li { border-left: 4px solid var(--lc, transparent); }
+.todo-listtag { flex: none; font-size: 12px; color: var(--lc); font-weight: 600; }
+.todo-move { flex: none; max-width: 120px; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 8px; padding: 4px 22px 4px 8px; opacity: .7; }
+.todo-move:hover, .todo-move:focus { opacity: 1; }
+#todo-list-dialog { width: min(420px, calc(100% - 32px)); }
+.tl-colors { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 8px; }
+.tl-color { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--lc); cursor: pointer; }
+.tl-color.active { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--lc); }
+@media (max-width: 520px) { .todo-move { display: none; } }
+.tool.fav-plain { color: var(--text); }
+.tool.fav-plain.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.tool.fav-plain i { background: currentColor; }
+
+/* Werkzeugleiste: Knopfgröße und Ausrichtung (Einstellungen → Werkzeugleiste) */
+.toolbar.tb-left { justify-content: flex-start; }
+.toolbar.tb-compact .tool:not(.tg-pop .tool) { width: 32px; height: 32px; font-size: 16px; }
+.toolbar.tb-compact .tool .ico { width: 21px; height: 21px; }
+.toolbar.tb-compact .tool.swatch::before { width: 18px; height: 18px; }
+.toolbar.tb-large .tool:not(.tg-pop .tool) { width: 48px; height: 48px; font-size: 22px; }
+.toolbar.tb-large .tool .ico { width: 30px; height: 30px; }
+.toolbar.tb-large .tool.swatch::before { width: 26px; height: 26px; }
+.w-sw-gap { flex: none; width: 50px; }

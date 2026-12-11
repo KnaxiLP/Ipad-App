@@ -124,13 +124,63 @@ let todos = store.get('todos', []);
 // Aufgaben = nur Privates. Hausaufgaben (mit Fach, „hw“) liegen zwar in derselben Liste `todos`,
 // erscheinen aber ausschließlich unter „Hausaufgaben“, im Stundenplan und in der Seitenleiste.
 const privateTodos = () => todos.filter((t) => !t.hw);
+
+// ---- mehrere Listen (wie „Erinnerungen“): jede private Aufgabe gehört zu einer Liste ----
+const TODO_INBOX = 'inbox';
+const LIST_COLORS = ['#0a84ff', '#34c759', '#ff9f0a', '#ff375f', '#af52de', '#30b0c7', '#ffcc00', '#8e8e93'];
+let todoLists = store.get('todoLists', null) || [{ id: TODO_INBOX, name: 'Aufgaben', color: LIST_COLORS[0] }];
+if (!todoLists.some((l) => l.id === TODO_INBOX)) todoLists.unshift({ id: TODO_INBOX, name: 'Aufgaben', color: LIST_COLORS[0] });
+let todoListSel = store.get('todoList', TODO_INBOX);       // gewählte Liste oder 'all'
+const todoListOf = (t) => (t.list && todoLists.some((l) => l.id === t.list) ? t.list : TODO_INBOX);
+const saveTodoLists = () => store.set('todoLists', todoLists);
+const listById = (id) => todoLists.find((l) => l.id === id) || todoLists[0];
+
+function renderTodoLists() {
+  const bar = $('#todo-lists');
+  if (!bar) return;
+  if (todoListSel !== 'all' && !todoLists.some((l) => l.id === todoListSel)) todoListSel = TODO_INBOX;
+  bar.innerHTML = '';
+  const open = (id) => privateTodos().filter((t) => !t.done && (id === 'all' || todoListOf(t) === id)).length;
+  const chip = (id, name, color) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip todo-chip' + (todoListSel === id ? ' active' : '');
+    if (color) b.style.setProperty('--lc', color);
+    const n = open(id);
+    b.innerHTML = (color ? '<i class="tl-dot"></i>' : '') + '<span></span>' + (n ? ` <small>${n}</small>` : '') + (todoListSel === id && id !== 'all' ? ' <em class="tl-edit" aria-hidden="true">⋯</em>' : '');
+    b.querySelector('span').textContent = name;
+    if (todoListSel === id && id !== 'all') { b.title = 'Liste bearbeiten'; b.setAttribute('aria-label', `${name}, Liste bearbeiten`); }
+    b.addEventListener('click', () => {
+      if (todoListSel === id && id !== 'all') return openTodoListDialog(listById(id));   // nochmal antippen = bearbeiten
+      todoListSel = id;
+      store.set('todoList', id);
+      renderTodos();
+    });
+    bar.append(b);
+  };
+  if (todoLists.length > 1) chip('all', 'Alle');
+  todoLists.forEach((l) => chip(l.id, l.name, l.color));
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'chip add';
+  add.textContent = '＋ Liste';
+  add.addEventListener('click', () => openTodoListDialog(null));
+  bar.append(add);
+  const cur = todoListSel === 'all' ? null : listById(todoListSel);
+  $('#todo-input').placeholder = cur ? `Neue Aufgabe in „${cur.name}“ …` : 'Neue Aufgabe …';
+}
+
 function renderTodos() {
+  renderTodoLists();
   const list = $('#todo-list');
   list.innerHTML = '';
-  const mine = privateTodos();
+  const all = todoListSel === 'all';
+  // offene zuerst, erledigte unten
+  const mine = privateTodos().filter((t) => all || todoListOf(t) === todoListSel).sort((a, b) => Number(!!a.done) - Number(!!b.done));
   mine.forEach((todo) => {
     const li = document.createElement('li');
     if (todo.done) li.classList.add('done');
+    li.style.setProperty('--lc', listById(todoListOf(todo)).color);
 
     const check = document.createElement('button');
     check.className = 'check';
@@ -144,6 +194,26 @@ function renderTodos() {
     text.title = 'Zum Bearbeiten antippen';
     text.addEventListener('click', () => editTodoInline(text, todo));
 
+    li.append(check, text);
+    if (all && todoLists.length > 1) {
+      const tag = document.createElement('span');
+      tag.className = 'todo-listtag';
+      tag.textContent = listById(todoListOf(todo)).name;
+      li.append(tag);
+    }
+    // in eine andere Liste verschieben
+    if (todoLists.length > 1) {
+      const mv = document.createElement('select');
+      mv.className = 'todo-move';
+      mv.setAttribute('aria-label', 'In Liste verschieben');
+      mv.title = 'In andere Liste verschieben';
+      mv.innerHTML = '';
+      todoLists.forEach((l) => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; mv.append(o); });
+      mv.value = todoListOf(todo);
+      mv.addEventListener('change', () => { todo.list = mv.value === TODO_INBOX ? undefined : mv.value; if (!todo.list) delete todo.list; saveTodos(); toast(`Nach „${listById(mv.value).name}“ verschoben`); });
+      li.append(mv);
+    }
+
     const del = document.createElement('button');
     del.className = 'delete';
     del.textContent = '×';
@@ -153,10 +223,61 @@ function renderTodos() {
       saveTodos();
     };
 
-    li.append(check, text, del);
+    li.append(del);
     list.append(li);
   });
   $('#todo-empty').hidden = mine.length > 0;
+}
+
+// Liste anlegen / umbenennen / Farbe / löschen
+function openTodoListDialog(l) {
+  let dlg = $('#todo-list-dialog');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'todo-list-dialog';
+    document.body.append(dlg);
+  }
+  let color = l ? l.color : LIST_COLORS[todoLists.length % LIST_COLORS.length];
+  const isInbox = l && l.id === TODO_INBOX;
+  dlg.innerHTML = `<form method="dialog" class="tl-form"><h3>${l ? 'Liste bearbeiten' : 'Neue Liste'}</h3>` +
+    '<input class="text-input" name="name" maxlength="30" placeholder="Name, z. B. Einkaufen" required enterkeyhint="done">' +
+    `<div class="tl-colors">${LIST_COLORS.map((c) => `<button type="button" class="tl-color" data-c="${c}" style="--lc:${c}" aria-label="Farbe"></button>`).join('')}</div>` +
+    `<div class="dlg-actions">${l && !isInbox ? '<button type="button" class="btn danger-text" data-del>Löschen</button>' : ''}<span class="spacer"></span><button type="button" class="btn" data-x>Abbrechen</button><button type="submit" class="btn primary">${l ? 'Speichern' : 'Anlegen'}</button></div></form>`;
+  const f = dlg.querySelector('form');
+  f.elements.name.value = l ? l.name : '';
+  const paint = () => dlg.querySelectorAll('.tl-color').forEach((b) => b.classList.toggle('active', b.dataset.c === color));
+  dlg.querySelectorAll('.tl-color').forEach((b) => b.addEventListener('click', () => { color = b.dataset.c; paint(); }));
+  paint();
+  dlg.querySelector('[data-x]').addEventListener('click', () => dlg.close());
+  const del = dlg.querySelector('[data-del]');
+  if (del) del.addEventListener('click', () => {
+    const n = privateTodos().filter((t) => todoListOf(t) === l.id).length;
+    if (!confirm(`Liste „${l.name}“${n ? ` mit ${n === 1 ? 'einer Aufgabe' : n + ' Aufgaben'}` : ''} löschen?`)) return;
+    todos = todos.filter((t) => t.hw || todoListOf(t) !== l.id);
+    todoLists = todoLists.filter((x) => x !== l);
+    saveTodoLists();
+    todoListSel = TODO_INBOX;
+    store.set('todoList', todoListSel);
+    dlg.close();
+    saveTodos();
+  });
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = f.elements.name.value.trim();
+    if (!name) return;
+    if (l) Object.assign(l, { name, color });
+    else {
+      const nl = { id: 'l' + Date.now().toString(36), name, color };
+      todoLists.push(nl);
+      todoListSel = nl.id;
+      store.set('todoList', nl.id);
+    }
+    saveTodoLists();
+    dlg.close();
+    renderTodos();
+  });
+  dlg.showModal();
+  setTimeout(() => f.elements.name.focus(), 50);
 }
 
 // Aufgabe direkt in der Liste umbenennen: antippen → Feld; Enter/Wegtippen speichert, Escape bricht ab
@@ -201,7 +322,9 @@ $('#todo-form').addEventListener('submit', (e) => {
   const input = $('#todo-input');
   const text = input.value.trim();
   if (!text) return;
-  todos.push({ text, done: false });
+  const t = { text, done: false };
+  if (todoListSel !== 'all' && todoListSel !== TODO_INBOX) t.list = todoListSel;
+  todos.push(t);
   input.value = '';
   saveTodos();
 });

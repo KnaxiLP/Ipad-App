@@ -193,27 +193,9 @@ function renderSettings() {
     for (const it of sec.items) group.append(settingsRow(it));
     box.append(group);
   }
-  // Werkzeugleiste: welche Knöpfe erscheinen
+  // Werkzeugleiste: Anordnung, Sichtbarkeit, Darstellung (leiste.js)
   const box = $('#set-list-toolbar');
-  const p = document.createElement('p');
-  p.className = 'muted small-text set-note';
-  p.textContent = 'Was du nicht brauchst, kannst du ausblenden – die Leiste wird kürzer. Füller und Radierer bleiben immer.';
-  const chips = document.createElement('div');
-  chips.className = 'set-tools';
-  for (const [, id, name] of TOOLBAR_OPTIONAL) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'set-tool' + (hiddenTools.has(id) ? '' : ' on');
-    b.textContent = (hiddenTools.has(id) ? '○ ' : '● ') + name;
-    b.addEventListener('click', () => {
-      if (hiddenTools.has(id)) hiddenTools.delete(id); else hiddenTools.add(id);
-      store.set('hiddenTools', [...hiddenTools]);
-      applyTools();
-      renderSettings();
-    });
-    chips.append(b);
-  }
-  box.append(p, chips);
+  if (typeof renderToolbarSettings === 'function') renderToolbarSettings(box);
   if (!setPage) renderSetCats();
 }
 

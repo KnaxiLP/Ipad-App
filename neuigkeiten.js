@@ -5,6 +5,16 @@
 
 const CHANGELOG = [
   {
+    v: '11.23.0-beta', date: '2026-12-11', title: 'Listen, Favoriten & Werkzeugleiste',
+    neu: [
+      'Aufgaben: mehrere eigene Listen (z. B. Einkaufen, Sport) mit Farbe – „＋ Liste“, gewählte Liste nochmal antippen zum Umbenennen/Löschen, „Alle“ zeigt alles',
+      'Aufgaben lassen sich in eine andere Liste verschieben',
+      'Favoriten (☆) für jedes Werkzeug: Text mit Farbe und Größe, Radierer mit Größe und Art, Lasso, Laser, Formel …',
+      'Bis zu 4, 6 oder 8 Favoriten',
+      'Werkzeugleiste selbst anordnen (Einstellungen → Werkzeugleiste): Reihenfolge der Bereiche und Werkzeuge, Werkzeuge gruppiert oder einzeln, Knopfgröße kompakt/normal/groß, mittig oder links'
+    ]
+  },
+  {
     v: '11.22.0-beta', date: '2026-12-11', title: 'Note direkt aus dem Stundenplan',
     neu: [
       'Im Stundenplan beim Antippen einer Stunde: „✏️ Note eintragen“ mit dem aktuellen Schnitt des Fachs',
