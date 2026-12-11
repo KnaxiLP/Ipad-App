@@ -5,6 +5,10 @@
 
 const CHANGELOG = [
   {
+    v: '11.24.1-beta', date: '2026-12-11', title: 'Kurzbefehl-Anleitung korrigiert',
+    fix: ['Anleitung für den Kurzbefehl: die Aktion heißt „Inhalte von URL abrufen“, und „Apps und 18 weitere“ auf Bilder, PDFs und Dateien einschränken']
+  },
+  {
     v: '11.24.0-beta', date: '2026-12-11', title: 'Dateien aus dem Teilen-Menü (iPad)',
     neu: [
       'Kurzbefehl „In Orbit importieren“ fürs iPad-Teilen-Menü – Einrichtung unter Einstellungen → „Dateien importieren (iPad)“ mit Schritt-für-Schritt-Anleitung und Adresse zum Kopieren',

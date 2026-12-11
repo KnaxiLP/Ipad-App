@@ -163,10 +163,10 @@ function renderInboxSettings() {
     '<h3 class="set-title">Kurzbefehl einrichten</h3><ol class="ib-steps">' +
     '<li><b>Kurzbefehle-App öffnen</b> (Knopf oben) → oben rechts auf <b>＋</b> tippen.</li>' +
     '<li>Oben auf den Namen tippen → <b>Umbenennen</b> → <b>In Orbit importieren</b>.</li>' +
-    '<li>Rechts bzw. unten auf <b>ⓘ (Details)</b> → <b>Im Share-Sheet anzeigen</b> einschalten → <b>Fertig</b>.<br><span class="muted">Oben steht jetzt „Empfange … Eingabe von Share-Sheet“. Auf das blaue Wort bei „Eingabe“ tippen und nur <b>Bilder</b>, <b>PDFs</b> und <b>Dateien</b> anhaken.</span></li>' +
-    '<li>Unten in der Suche <b>„URL“</b> eingeben → <b>Inhalt von URL abrufen</b> antippen.</li>' +
+    '<li>Rechts oben auf <b>ⓘ</b> → <b>Im Share-Sheet anzeigen</b> einschalten.<br><span class="muted">Oben steht jetzt „<b>Apps und 18 weitere</b> von Share-Sheet erhalten“. Auf das blaue „Apps und 18 weitere“ tippen → <b>Alle abwählen</b> → nur <b>Bilder</b>, <b>PDFs</b> und <b>Dateien</b> anhaken.</span></li>' +
+    '<li>In der Suche <b>„Inhalte von URL“</b> eingeben → <b>Inhalte von URL abrufen</b> antippen <span class="muted">(grünes Symbol mit Pfeil nach unten – nicht „URL“ oder „URLs öffnen“)</span>.</li>' +
     `<li>In der Aktion auf das blaue <b>URL</b> tippen und die Adresse einfügen ${copyBtn('url', '📋 kopieren')}</li>` +
-    '<li>In der Aktion auf den kleinen <b>Pfeil ›</b> tippen:<ul><li><b>Methode</b> → <b>POST</b></li><li><b>Anfragetext</b> → <b>Datei</b></li><li>bei <b>Datei</b> tippen → <b>Kurzbefehleingabe</b> wählen</li></ul></li>' +
+    '<li>In der Aktion rechts auf den kleinen <b>Pfeil ›</b> tippen:<ul><li><b>Methode</b> → <b>POST</b></li><li><b>Anfragetext</b> → <b>Datei</b></li><li>bei <b>Datei</b> tippen → <b>Kurzbefehleingabe</b> wählen</li></ul></li>' +
     '<li><i>(Optional, aber schön)</i> Noch eine Aktion: <b>Mitteilung anzeigen</b> mit dem Text <b>In Orbit bereit ✓</b>.</li>' +
     '<li><b>Fertig</b> tippen. Ausprobieren: in der Dateien-App eine PDF lange drücken → <b>Teilen</b> → <b>In Orbit importieren</b> – dann Orbit öffnen.</li></ol>' +
     '<details class="ib-more"><summary>Tipp: Dateinamen mitschicken</summary><p>Ohne Namen heißt die Datei „Geteilt 11.12. 09:41“. Wer den echten Namen will: in Schritt 5 hinter die Adresse noch <code>&amp;name=</code> schreiben, dann über der Tastatur <b>Kurzbefehleingabe</b> einfügen, sie antippen und <b>Name</b> wählen.</p></details>' +
