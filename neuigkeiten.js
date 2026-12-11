@@ -5,6 +5,10 @@
 
 const CHANGELOG = [
   {
+    v: '11.20.3-beta', date: '2026-12-11', title: 'Radierer lässt Textfelder stehen',
+    fix: ['Der Radierer löscht keine Textfelder mehr – löschen geht über den Papierkorb (Textfeld mit dem Finger antippen) oder das Lasso']
+  },
+  {
     v: '11.20.2-beta', date: '2026-12-11', title: 'Textfelder mit dem Finger auswählen',
     neu: ['Textfelder wählt man jetzt mit dem Finger aus (antippen) – egal welches Werkzeug gerade gewählt ist'],
     fix: ['Der Stift öffnet keine Textfelder mehr beim Antippen – er schreibt auf Textfeldern ganz normal']

@@ -1116,7 +1116,8 @@ function eraseAt(x, y) {
       if (erasePart(page, cx, cy, r)) changed = true;
       continue;
     }
-    const keep = page.strokes.filter((s) => !(strokeHit(s, cx, cy, r) && (!eraseMarkerOnly || s.tool === 'marker')));
+    // Textfelder radiert man nicht weg – die löscht man über den Papierkorb (Finger antippen) oder das Lasso
+    const keep = page.strokes.filter((s) => s.tool === 'text' || !(strokeHit(s, cx, cy, r) && (!eraseMarkerOnly || s.tool === 'marker')));
     if (keep.length !== page.strokes.length) { page.strokes = keep; changed = true; }
   }
   active.lx = x;
