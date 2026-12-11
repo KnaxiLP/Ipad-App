@@ -5,6 +5,16 @@
 
 const CHANGELOG = [
   {
+    v: '11.31.0-beta', date: '2026-12-11', title: 'Handschrift-Werkzeuge',
+    neu: [
+      'Meine Handschrift (Entwickler-Tools → Sonstiges): jedes Zeichen einmal oder öfter zwischen die Linien schreiben – danach wird getippter Text zu deiner Schrift, mit kleiner natürlicher Abwechslung',
+      'In Notizen ein Textfeld auswählen → „✍︎ Handschrift“; im Lernvideo-Studio das Werkzeug ✍︎ – der Text wird im Video Buchstabe für Buchstabe geschrieben',
+      'Handschrift auswählen → „✨ Verschönern“: Zittern weg, gleichmäßige Strichstärke, schräge Zeilen werden gerade gezogen (Rückgängig geht)',
+      'Handschrift auswählen → „Aa → Text“: mit Handschrifterkennung, wo der Browser sie hat; auf dem iPad mit dem Pencil ins Feld schreiben (Kritzeln) oder tippen',
+      'Lernvideo-Studio: Schalter „Schönschrift“ glättet Striche schon beim Schreiben'
+    ]
+  },
+  {
     v: '11.30.0-beta', date: '2026-12-11', title: 'Lernvideo-Studio',
     neu: [
       'Aus dem Erklär-Video wird das Lernvideo-Studio (Entwickler-Tools → Sonstiges): Format quer 16:9 oder hochkant A4',

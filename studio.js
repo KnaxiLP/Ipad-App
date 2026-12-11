@@ -198,11 +198,12 @@ function stInkCanvas(st, sl, clock) {
   return k;
 }
 // Länge der Zeichen-Animation eines Elements
-const stDur = (it) => (it.tt && it.tt.length ? it.tt[it.tt.length - 1] : it.tool === 'text' ? Math.min(1500, (it.text || '').length * 40) : 0);
+const stDur = (it) => (it.td || 0) + (it.tt && it.tt.length ? it.tt[it.tt.length - 1] : it.tool === 'text' ? Math.min(1500, (it.text || '').length * 40) : 0);
 const stBusy = (it, clock) => it._t0 != null && clock < it._t0 + stDur(it);
 // Teil eines Elements, der zur Zeit `clock` schon geschrieben ist
 function stPartial(it, clock) {
-  const u = clock - it._t0;
+  const u = clock - it._t0 - (it.td || 0);       // td: Verzögerung (Handschrift-Text: Buchstabe für Buchstabe)
+  if (u < 0) return null;
   if (it.tool === 'text') {
     const n = Math.max(0, Math.round((it.text.length * u) / Math.max(1, stDur(it))));
     return { ...it, text: it.text.slice(0, n), paras: undefined };
@@ -475,7 +476,8 @@ function stRenderSetup() {
     '<h3 class="set-title">Aufnahme</h3><div class="list-group st-opts">' +
     stSwitch('cam', 'Kamera-Bubble', 'Dein Gesicht klein in der Ecke (Frontkamera)') +
     stSwitch('subs', 'Untertitel automatisch', (window.SpeechRecognition || window.webkitSpeechRecognition) ? 'Gesprochenes wird erkannt – im Editor änderbar (experimentell)' : 'Dieser Browser kann keine Spracherkennung – Untertitel nur von Hand') +
-    stSwitch('countdown', 'Countdown 3-2-1', 'Vor jeder Aufnahme') + '</div>' +
+    stSwitch('countdown', 'Countdown 3-2-1', 'Vor jeder Aufnahme') +
+    stSwitch('beauty', 'Schönschrift', 'Striche beim Schreiben automatisch glätten (Zittern weg)') + '</div>' +
     `<div class="st-actions"><button type="button" class="btn primary" id="st-rec"${proj.slides.length ? '' : ' disabled'}>● Zur Aufnahme</button>${locked ? '<button type="button" class="btn" id="st-toedit">✂ Zum Schnitt</button>' : ''}<button type="button" class="btn link danger-text" id="st-reset">Neues Projekt</button></div>`;
   const ti = $('#st-title');
   ti.value = proj.title || '';
@@ -619,7 +621,7 @@ function recEv(e) { if (rec.on && !rec.paused) rec.ev.push({ ...e, t: Math.round
 
 function stRenderStage() {
   const box = $('#st-stage');
-  const tools = [['pen', '✎', 'Stift'], ['marker', '▬', 'Textmarker'], ['eraser', '⌫', 'Radierer (ganze Striche)'], ['shape', '↗', 'Form (Pfeil, Linie, Rechteck, Kreis)'], ['text', 'T', 'Text'], ['laser', '●', 'Zeiger']];
+  const tools = [['pen', '✎', 'Stift'], ['marker', '▬', 'Textmarker'], ['eraser', '⌫', 'Radierer (ganze Striche)'], ['shape', '↗', 'Form (Pfeil, Linie, Rechteck, Kreis)'], ['text', 'T', 'Text'], ['hand', '✍︎', 'Text in meiner Handschrift (wird beim Abspielen geschrieben)'], ['laser', '●', 'Zeiger']];
   box.innerHTML = '<div class="st-bar">' +
     '<div class="st-grp">' + tools.map(([k, i, l]) => `<button type="button" class="st-btn" data-tool="${k}" title="${l}" aria-label="${l}">${i}</button>`).join('') +
     '<select class="st-shape" id="st-shape" title="Form"><option value="arrow">Pfeil</option><option value="line">Linie</option><option value="rect">Rechteck</option><option value="ellipse">Kreis</option></select></div>' +
@@ -799,7 +801,10 @@ function stDown(e) {
   rec.downAt = performance.now();
   if (rec.tool === 'laser') { stLaser(p); return; }
   if (rec.tool === 'eraser') { stErase(p); return; }
-  if (rec.tool === 'text') { rec.pid = null; stTextStart(p); return; }
+  if (rec.tool === 'text' || rec.tool === 'hand') {
+    if (rec.tool === 'hand' && !(typeof hwHas === 'function' && hwHas())) { toast('Erst unter „Sonstiges → Meine Handschrift“ die Buchstaben vorschreiben'); return; }
+    rec.pid = null; stTextStart(p); return;
+  }
   if (rec.tool === 'shape') { rec.shapeA = p; return; }
   const k = stFit(sl);              // Strichdicke in Video-Pixeln gleich – egal wie groß die Folie ist
   const base = rec.tool === 'marker'
@@ -911,6 +916,12 @@ function stTextDone() {
   if (!text || !p) return;
   const sl = proj.slides[rec.st.slide], size = ({ 1.8: 22, 3: 30, 5: 44 })[rec.size] / stFit(sl) * 1.6;
   const w = measure(text, fontOf({}, size)) + size;
+  if (rec.tool === 'hand' && typeof hwRender === 'function') {
+    const r = hwRender(text, { x: p.x, y: p.y - size * 0.8, size: size * 1.1, maxW: stWorld(sl).w - p.x - 20, color: rec.color, anim: true });
+    if (r.strokes.length) stAdd(sl, r.strokes);
+    if (r.missing.length) toast('Noch nicht vorgeschrieben: ' + r.missing.join(' '));
+    return;
+  }
   stAdd(sl, [{ id: stUid(), tool: 'text', x: p.x, y: p.y - size * 0.8, w, size, color: rec.color, text }]);
 }
 // Zwei Finger: zoomen und verschieben

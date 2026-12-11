@@ -4261,6 +4261,7 @@ function selectItems(i, items, coord) {
     cb.addEventListener('click', go);
   }
   box.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('click', () => recolorSelected(b.dataset.color)));
+  if (typeof hwSelMenu === 'function') hwSelMenu(box, items);     // Handschrift-Werkzeuge (Entwickler-Tools)
   box.querySelectorAll('[data-quad]').forEach((b) => b.addEventListener('click', () => coordOption('quad', Number(b.dataset.quad))));
   box.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => coordOption('unit', Number(b.dataset.unit))));
 }
