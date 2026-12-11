@@ -541,7 +541,11 @@ const measureCtx = document.createElement('canvas').getContext('2d');
 const layoutCache = new WeakMap();
 const TEXT_PAD = 6;                            // Innenabstand bei Hintergrund/Rahmen
 
-// Absätze eines Textfelds. Neu: t.paras = [{ align, list: 'bullet'|'number', h, spans: [{ t, b, i, u, c }] }].
+// Absätze eines Textfelds. Neu: t.paras = [{ align, list: 'bullet'|'number', h, spans: [{ t, b, i, u, c, o }] }].
+// o = Oxidationszahl, steht klein über dem Text des Abschnitts (Chemie-Modus).
+const OZ_OK = /^(?:[+\-−±]?(?:\d{1,2}|[IVX]{1,4})|0)$/;
+const ozOf = (sp) => (sp && typeof sp.o === 'string' && OZ_OK.test(sp.o) ? sp.o : undefined);
+const OZ_K = 0.55;                              // Schriftgröße der Oxidationszahl (Anteil)
 // Alte Textfelder haben nur t.text – daraus wird ein einfacher Absatz je Zeile.
 function textParas(t) {
   return t.paras || t.text.split('\n').map((line) => ({ spans: [{ t: line }] }));
@@ -569,7 +573,7 @@ function layoutText(t) {
     // Wörter (mit Stil) sammeln
     const tokens = [];
     for (const sp of p.spans) {
-      const st = { b: sp.b || p.h, i: sp.i, u: sp.u, c: sp.c || t.color };
+      const st = { b: sp.b || p.h, i: sp.i, u: sp.u, c: sp.c || t.color, o: ozOf(sp) };
       for (const word of sp.t.split(/(\s+)/)) if (word) tokens.push({ text: word, st, space: /^\s+$/.test(word) });
     }
     const rows = [[]];
@@ -583,6 +587,7 @@ function layoutText(t) {
         width = 0;
       }
       if (tok.space && !rows[rows.length - 1].length && rows.length > 1) continue;   // kein Leerzeichen am Zeilenanfang
+      if (tok.st.o) { rows[rows.length - 1].push({ ...tok, w }); width += w; continue; }   // mit Oxidationszahl: nie trennen
       // sehr lange Wörter hart umbrechen
       let text = tok.text;
       while (!tok.space && w > avail && text.length > 1) {
@@ -601,7 +606,8 @@ function layoutText(t) {
       while (row.length && row[row.length - 1].space) row.pop();
       const rowW = row.reduce((sum, r) => sum + r.w, 0);
       let x = t.x + indent + (p.align === 'center' ? (avail - rowW) / 2 : p.align === 'right' ? avail - rowW : 0);
-      const base = y + fs;
+      const oz = row.some((r) => r.st.o) ? fs * 0.5 : 0;   // Platz für Oxidationszahlen darüber
+      const base = y + oz + fs;
       const runs = [];
       if (ri === 0 && prefix) {
         const pw = measure(prefix, fontOf({ b: p.h }, fs));
@@ -609,16 +615,16 @@ function layoutText(t) {
       }
       for (const r of row) {
         const last = runs[runs.length - 1];
-        if (last && !last.prefix && last.b === r.st.b && last.i === r.st.i && last.u === r.st.u && last.c === r.st.c && last.fs === fs) {
+        if (last && !last.prefix && !last.o && !r.st.o && last.b === r.st.b && last.i === r.st.i && last.u === r.st.u && last.c === r.st.c && last.fs === fs) {
           last.text += r.text;
           last.w += r.w;
         } else {
-          runs.push({ text: r.text, x, w: r.w, fs, b: r.st.b, i: r.st.i, u: r.st.u, c: r.st.c });
+          runs.push({ text: r.text, x, w: r.w, fs, b: r.st.b, i: r.st.i, u: r.st.u, c: r.st.c, ...(r.st.o ? { o: r.st.o } : {}) });
         }
         x += r.w;
       }
       lines.push({ y: base, runs });
-      y += lh;
+      y += lh + oz;
     });
   }
   L = { lines, h: Math.max(t.size * textLh(t), y - t.y) };
@@ -647,6 +653,7 @@ function textSvg(t) {
     for (const r of line.runs) {
       spans += `<tspan x="${num(r.x)}" y="${num(line.y)}" font-size="${num(r.fs)}" fill="${r.c}"${r.b ? ' font-weight="bold"' : ''}${r.i ? ' font-style="italic"' : ''}>${escXml(r.text)}</tspan>`;
       if (r.u) lines += `<rect x="${num(r.x)}" y="${num(line.y + r.fs * 0.12)}" width="${num(r.w)}" height="${num(r.fs * 0.06)}" fill="${r.c}"/>`;
+      if (r.o) lines += `<text x="${num(r.x + r.w / 2)}" y="${num(line.y - r.fs * 0.95)}" font-family="${TEXT_FONT}" font-size="${num(r.fs * OZ_K)}" text-anchor="middle" fill="${r.c}">${escXml(r.o)}</text>`;
     }
   }
   return out + `<text font-family="${TEXT_FONT}" xml:space="preserve">${spans}</text>` + lines;
@@ -667,6 +674,12 @@ function drawText(ctx, t) {
       ctx.fillStyle = r.c;
       ctx.fillText(r.text, r.x, line.y);
       if (r.u) ctx.fillRect(r.x, line.y + r.fs * 0.12, r.w, r.fs * 0.06);
+      if (r.o) {
+        ctx.font = `${r.fs * OZ_K}px ${TEXT_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(r.o, r.x + r.w / 2, line.y - r.fs * 0.95);
+        ctx.textAlign = 'start';
+      }
     }
   }
 }
@@ -1793,6 +1806,7 @@ function parasToHtml(t) {
       if (sp.i) h = `<i>${h}</i>`;
       if (sp.u) h = `<u>${h}</u>`;
       if (sp.c && sp.c !== t.color) h = `<font color="${sp.c}">${h}</font>`;
+      if (ozOf(sp)) h = `<span class="oz" data-oz="${escXml(sp.o)}">${h}</span>\u200b`;   // danach außerhalb weiterschreiben
       return h;
     }).join('');
     return `<div${p.list ? ` data-list="${p.list}"` : ''}${p.h ? ' data-h="1"' : ''}${p.align ? ` style="text-align:${p.align}"` : ''}>${inner || '<br>'}</div>`;
@@ -1824,13 +1838,15 @@ function editorParas(root, t) {
       if (e.nodeName === 'U' || /underline/.test(e.style.textDecoration + ' ' + e.style.textDecorationLine)) { u = true; break; }
     }
     const sp = { t: text };
+    const ozEl = el.closest('.oz');
+    if (ozEl && root.contains(ozEl) && OZ_OK.test(ozEl.dataset.oz || '')) sp.o = ozEl.dataset.oz;
     if (!cur.h && (parseInt(cs.fontWeight, 10) >= 600 || cs.fontWeight === 'bold')) sp.b = true;
     if (cs.fontStyle === 'italic' || cs.fontStyle === 'oblique') sp.i = true;
     if (u) sp.u = true;
     const c = rgbHex(cs.color);
     if (c !== t.color) sp.c = c;
     const last = cur.spans[cur.spans.length - 1];
-    if (last && !!last.b === !!sp.b && !!last.i === !!sp.i && !!last.u === !!sp.u && last.c === sp.c) last.t += text;
+    if (last && !!last.b === !!sp.b && !!last.i === !!sp.i && !!last.u === !!sp.u && last.c === sp.c && last.o === sp.o && !sp.o) last.t += text;
     else cur.spans.push(sp);
   };
   const walk = (node, blk) => {
@@ -1867,6 +1883,7 @@ function openEditor(i, k, x, y) {
     let w = Math.min(600, PAGE_W - x - 30);
     if (w < 150) { x = PAGE_W - 180; w = 150; }
     t = { tool: 'text', x, y: Math.max(0, y - fs * 0.8), w, size: fs, color: PEN_COLORS[colorSel.pen], text: '' };
+    if (store.get('textChem', false)) t.chem = true;          // Chemie-Modus wie beim letzten Feld
   }
   t = { ...t };                       // Arbeitskopie (Größe, Breite, Hintergrund ändern sich live)
   const wrap = pageEls[i].wrap;
@@ -2068,6 +2085,7 @@ function editorKey(ev) {
 }
 
 function editorInput(ev) {
+  if (typeof chemInput === 'function') chemInput(ev);   // Chemie-Modus: fertiges Wort → Formel
   const s = getSelection();
   if (ev.inputType === 'insertParagraph') {
     const [b] = selectedBlocks();
@@ -2139,6 +2157,8 @@ function buildTextBar() {
     '<span class="tb-sep"></span>' +
     btn('h', 'Ü', 'Überschrift') + btn('bullet', '•≡', 'Aufzählung') + btn('number', '1.≡', 'Nummerierung') + btn('align', '', 'Ausrichtung') +
     '<span class="tb-sep"></span>' +
+    btn('chem', '⚗', 'Chemie-Modus (Formeln wie Fe2O3 → Fe₂O₃)') + btn('oz', 'OZ', 'Oxidationszahl über das Atom') +
+    '<span class="tb-sep"></span>' +
     btn('bg', '<span class="tb-bg"></span>', 'Hintergrund') + btn('border', '▢', 'Rahmen') + btn('spell', 'ABC', 'Rechtschreibprüfung') +
     '<span class="tb-sep"></span>' +
     btn('delete', '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 12.5h9l1-12.5M9.5 7V4.5h5V7"/></svg>', 'Textfeld löschen');
@@ -2149,6 +2169,7 @@ function buildTextBar() {
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !editor) return;
+    if (b.dataset.act === 'oz') return ozPopover(b);
     textBarAction(b.dataset.act, b.dataset.color);
   });
   editor.bar = bar;
@@ -2187,6 +2208,10 @@ function textBarAction(act, color) {
   } else if (act === 'border') {
     t.border = !t.border || undefined;
     styleEditor();
+  } else if (act === 'chem') {
+    t.chem = !t.chem || undefined;
+    store.set('textChem', !!t.chem);
+    if (t.chem) { chemFixNodes(editor.ed); toast('Chemie-Modus: Fe2O3 → Fe₂O₃, H3O+ → H₃O⁺, SO4^2- → SO₄²⁻ · OZ setzt Oxidationszahlen'); }
   } else if (act === 'spell') {
     textSpell = !textSpell;
     store.set('textSpell', textSpell);
@@ -2217,6 +2242,8 @@ function updateTextBar() {
   bar.querySelector('.tb-bg').style.background = t.bg || 'transparent';
   bar.querySelector('[data-act="border"]').classList.toggle('on', !!t.border);
   bar.querySelector('[data-act="spell"]').classList.toggle('on', textSpell);
+  bar.querySelector('[data-act="chem"]').classList.toggle('on', !!t.chem);
+  bar.querySelector('[data-act="oz"]').hidden = !t.chem;
   let col = t.color;
   try { col = rgbHex(document.queryCommandValue('foreColor')) || t.color; } catch {}
   bar.querySelectorAll('.tb-color').forEach((x) => x.classList.toggle('on', x.dataset.color === col));
@@ -2247,6 +2274,7 @@ function commitEditor() {
   if (!editor) return;
   const e = editor, { ed, page, t, existing, orig } = e;
   const paras = editorParas(ed, t);
+  if (t.chem && typeof chemCommit === 'function') chemCommit(paras);
   closeEditorUi();
   editor = null;
   const text = parasText(paras);
@@ -3837,6 +3865,7 @@ function buildPdf(pages, paper) {
       for (const line of layoutText(t).lines) {
         for (const r of line.runs) {
           pdfRun(r, r.text, r.x, line.y);
+          if (r.o) { const fo = r.fs * OZ_K, ow = measure(r.o, fontOf({}, fo)); pdfRun({ fs: fo, c: r.c }, r.o, r.x + (r.w - ow) / 2, line.y - r.fs * 0.95); }
           if (r.u) c += `${pdfColor(r.c)} rg ${num(r.x * S)} ${Y(line.y + r.fs * 0.18)} ${num(r.w * S)} ${num(r.fs * 0.06 * S)} re f\n`;
         }
       }

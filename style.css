@@ -451,6 +451,16 @@ body[data-note-tool="coord"] .pages .page-live { cursor: crosshair; }
   -webkit-user-select: text; user-select: text; touch-action: manipulation;
 }
 .text-editor > div { min-height: 1.3em; }
+/* Chemie-Modus: Oxidationszahl klein über dem Atom (wie im fertigen Textfeld) */
+.text-editor > div:has(.oz) { padding-top: .5em; }
+.text-editor .oz { position: relative; }
+.text-editor .oz::before { content: attr(data-oz); position: absolute; left: 50%; bottom: 88%; transform: translateX(-50%); font-size: .55em; line-height: 1; font-weight: 400; font-style: normal; white-space: nowrap; pointer-events: none; }
+.oz-pop { position: fixed; z-index: 1000; background: var(--card, #fff); color: var(--text, #111); border: 1px solid var(--border, #ddd); border-radius: 14px; padding: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); width: 236px; }
+.oz-pop-h { font-size: 13px; margin: 0 2px 8px; color: var(--muted, #666); }
+.oz-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.oz-pop button { border: 1px solid var(--border, #ddd); background: var(--bg, #f6f6f8); color: inherit; border-radius: 9px; padding: 8px 0; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.oz-pop button.on { background: var(--accent, #2563eb); color: #fff; border-color: transparent; }
+.oz-pop .oz-del { width: 100%; margin-top: 8px; font-weight: 500; color: #dc2626; }
 .text-editor > div[data-h] { font-size: 1.35em; font-weight: 700; }
 .text-editor > div[data-list] { position: relative; padding-left: 1.1em; }
 .text-editor > div[data-list="number"] { padding-left: 1.6em; counter-increment: tnum; }

@@ -117,7 +117,7 @@ function lvChars(paras) {
   for (const p of paras || []) {
     out.push({ ch: '\n', k: 'P' + JSON.stringify([p.list || '', !!p.h, p.align || '']) });
     for (const sp of p.spans || []) {
-      const k = JSON.stringify([!!sp.b, !!sp.i, !!sp.u, sp.c || '']);
+      const k = JSON.stringify([!!sp.b, !!sp.i, !!sp.u, sp.c || '', sp.o || '']);
       for (const ch of Array.from(String(sp.t || ''))) out.push({ ch, k });
     }
   }
@@ -139,7 +139,8 @@ function lvParas(chars) {
     if (!p) { p = { spans: [] }; paras.push(p); }
     const last = p.spans[p.spans.length - 1];
     if (last && last._k === c.k) { last.t += c.ch; continue; }
-    const [b, i, u, col] = JSON.parse(c.k), sp = { t: c.ch, _k: c.k };
+    const [b, i, u, col, o] = JSON.parse(c.k), sp = { t: c.ch, _k: c.k };
+    if (o) sp.o = o;
     if (b) sp.b = true;
     if (i) sp.i = true;
     if (u) sp.u = true;

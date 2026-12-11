@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.28.0-beta', date: '2026-12-11', title: 'Chemie-Modus für Textfelder',
+    neu: [
+      'Textfeld → ⚗ einschalten: Formeln werden beim Tippen richtig gesetzt – Fe2O3 → Fe₂O₃, H3O+ → H₃O⁺, SO4^2- → SO₄²⁻, Mg2+ → Mg²⁺, Ca(OH)2 → Ca(OH)₂, 2e- → 2e⁻',
+      'Knopf „OZ“: Oxidationszahl klein über ein Atom setzen (Schreibmarke hinter das Atom oder Atom markieren) – auch im PDF-Export',
+      'Normale Wörter bleiben, wie sie sind; neue Textfelder merken sich, ob der Chemie-Modus an war'
+    ]
+  },
+  {
     v: '11.27.0-beta', date: '2026-12-11', title: 'Gemeinsam in einem Textfeld schreiben',
     neu: [
       'Live-Notizen: Text erscheint bei den anderen schon beim Tippen, nicht erst nach dem Schließen des Textfelds',

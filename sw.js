@@ -6,7 +6,7 @@
 // Jede Version hat ihren eigenen, vollständigen Speicher. Die App-Dateien kommen IMMER aus dem
 // Speicher der laufenden Version – nie gemischt alt/neu. Eine neue Version wird komplett geladen,
 // dann erscheint „Version … ist bereit“, und ein Tipp darauf startet sie.
-const APP_VERSION = '11.27.0-beta';
+const APP_VERSION = '11.28.0-beta';
 const CACHE = 'orbit-' + APP_VERSION;
 // Python (Pyodide) separat speichern – ändert sich nie, bleibt über App-Updates erhalten
 const PY_CACHE = 'pyodide-v0.26.4';
@@ -25,6 +25,7 @@ const FILES = [
   'app.js',
   'grades.js',
   'notes.js',
+  'chemie.js',
   'konstellation.js',
   'vergleich.js',
   'goodnotes.js',
