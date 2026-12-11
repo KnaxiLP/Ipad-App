@@ -1885,7 +1885,7 @@ function openEditor(i, k, x, y) {
   frame.className = 'te-frame';
   frame.innerHTML = '<i data-e="t"></i><i data-e="r"></i><i data-e="b"></i><i data-e="l"></i><b class="te-grip" title="Verschieben"></b>';
   wrap.append(ed, frame, handle);
-  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border]) };
+  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, k, src: k >= 0 ? before[k] : null, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border]) };
   frame.addEventListener('pointerdown', moveDown);
   frame.addEventListener('mousedown', (ev) => ev.preventDefault());
   styleEditor();
@@ -2235,21 +2235,31 @@ function closeEditorUi() {
   if (editor.bar) editor.bar.remove();
 }
 
+// Seite mit dem Original des bearbeiteten Felds wieder an seinem Platz. Bewusst von den AKTUELLEN
+// Strichen aus (nicht vom Stand beim Öffnen): in Live-Notizen können inzwischen fremde dazugekommen sein.
+function editorWithSrc(e, item) {
+  const cur = note.pages[e.page].strokes.slice();
+  if (item) cur.splice(e.existing ? Math.min(Math.max(0, e.k), cur.length) : cur.length, 0, item);
+  return cur;
+}
+
 function commitEditor() {
   if (!editor) return;
-  const { ed, page, t, before, existing, orig } = editor;
+  const e = editor, { ed, page, t, existing, orig } = e;
   const paras = editorParas(ed, t);
   closeEditorUi();
   editor = null;
   const text = parasText(paras);
-  const item = { ...t, paras, text };
+  const { lvv: _v, lvb: _b, ...rest } = t;          // Abgleich-Kennungen (Live-Notizen) nicht speichern
+  const item = { ...rest, paras, text };
   if (existing && JSON.stringify([paras, t.size, t.w, t.bg, t.border]) === orig) {   // nichts geändert
-    note.pages[page].strokes = before;
+    note.pages[page].strokes = editorWithSrc(e, e.src);
     drawPage(page);
     return;
   }
+  const before = editorWithSrc(e, existing ? e.src : null);
   const empty = !text.trim() && !paras.some((p) => p.list);
-  if (!empty) note.pages[page].strokes.push(item);
+  note.pages[page].strokes = editorWithSrc(e, empty ? null : item);
   drawPage(page);
   if (existing || !empty) {
     pushHistory([{ page, before, after: note.pages[page].strokes.slice() }]);
@@ -2260,10 +2270,11 @@ function commitEditor() {
 // Textfeld löschen (über den Papierkorb in der Format-Leiste)
 function deleteEditor() {
   if (!editor) return;
-  const { page, before, existing } = editor;
+  const e = editor, { page, existing } = e;
   closeEditorUi();
   editor = null;
-  if (!existing) { note.pages[page].strokes = before; drawPage(page); return; }   // neues Feld: einfach verwerfen
+  if (!existing) { drawPage(page); return; }   // neues Feld: einfach verwerfen
+  const before = editorWithSrc(e, e.src);
   drawPage(page);                                   // das Feld ist während der Bearbeitung schon ausgeblendet
   pushHistory([{ page, before, after: note.pages[page].strokes.slice() }]);
   saveNote();
@@ -2272,10 +2283,10 @@ function deleteEditor() {
 
 function cancelEditor() {
   if (!editor) return;
-  const { page, before } = editor;
+  const e = editor, { page } = e;
   closeEditorUi();
   editor = null;
-  note.pages[page].strokes = before;
+  note.pages[page].strokes = editorWithSrc(e, e.src);
   drawPage(page);
 }
 

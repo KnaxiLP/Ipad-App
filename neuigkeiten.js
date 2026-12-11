@@ -5,6 +5,19 @@
 
 const CHANGELOG = [
   {
+    v: '11.27.0-beta', date: '2026-12-11', title: 'Gemeinsam in einem Textfeld schreiben',
+    neu: [
+      'Live-Notizen: Text erscheint bei den anderen schon beim Tippen, nicht erst nach dem Schließen des Textfelds',
+      'Zwei (oder mehr) können gleichzeitig im selben Textfeld schreiben – die Änderungen werden zusammengeführt, die Schreibmarke bleibt, wo sie war'
+    ],
+    fix: [
+      'Solange jemand ein Textfeld offen hatte, stand der ganze Abgleich still – Striche der anderen kommen jetzt trotzdem an',
+      'Zeichen wie < > " kamen bei den anderen als Ersatzzeichen an (aus „->“ wurde „-＞“)',
+      'Ein Textfeld schließen oder abbrechen nimmt keine Striche mehr weg, die andere in der Zwischenzeit gezeichnet haben',
+      'Ein bearbeitetes Textfeld bleibt an seiner Stelle in der Reihenfolge (rutscht nicht mehr nach oben)'
+    ]
+  },
+  {
     v: '11.26.0-beta', date: '2026-12-11', title: 'Goodnotes: Textfelder, Pfeile & alle Seiten',
     neu: [
       'Textfelder aus Goodnotes werden übernommen – mit Farben, fett, Schriftgröße und Zeilenabstand, danach ganz normal bearbeitbar',

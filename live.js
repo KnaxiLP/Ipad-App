@@ -56,6 +56,18 @@ function lvSafe(o) {
   for (const k of ['data', 'cdata', 'jpg']) if (s[k] != null && !(typeof s[k] === 'string' && /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]*$/.test(s[k]))) delete s[k];
   Object.assign(s, bin);
   if (s.tool === 'image' && !s.data) return null;
+  // Text in Textfeldern unverändert lassen: docSafe macht aus < > " ` Ersatzzeichen (aus „->“ würde
+  // „-＞“). Textfelder werden überall nur als Text ausgegeben (escXml, Canvas, PDF) – nie als Code.
+  if (s.tool === 'text') {
+    if (typeof o.text === 'string') s.text = o.text;
+    if (Array.isArray(o.paras) && Array.isArray(s.paras)) o.paras.forEach((p, i) => {
+      const sp = s.paras[i] && s.paras[i].spans;
+      if (p && Array.isArray(p.spans) && Array.isArray(sp)) p.spans.forEach((x, j) => { if (x && typeof x.t === 'string' && sp[j]) sp[j].t = x.t; });
+    });
+    if (Array.isArray(s.paras)) s.paras.forEach((p) => (p.spans || []).forEach((sp) => { if (sp.c != null && !/^#[0-9a-fA-F]{3,8}$/.test(sp.c)) delete sp.c; }));
+    if (s.color != null && !/^#[0-9a-fA-F]{3,8}$/.test(s.color)) s.color = '#1c1c1e';
+    if (s.bg != null && !/^#[0-9a-fA-F]{3,8}$/.test(s.bg)) delete s.bg;
+  }
   return s;
 }
 function lvIds(n) {
@@ -91,12 +103,196 @@ async function lvApi(method, path, body, raw, signal) {
   return data;
 }
 
+// ---------- Textfeld gemeinsam bearbeiten ----------
+// Während jemand tippt, geht der Text mit jedem Abgleich (~0,7 s) raus – die anderen sehen ihn
+// wachsen. Tippen zwei im selben Feld, werden beide Änderungen zusammengeführt: 3-Wege-Abgleich
+// auf Zeichen samt Format. Jede gesendete Fassung trägt lvv (Kennung = Prüfsumme des Inhalts) und
+// lvb (die Fassung des anderen, auf der sie aufbaut) – so kennt der Empfänger den gemeinsamen Stand.
+const lvEd = () => (typeof editor !== 'undefined' && editor && note && note.live ? editor : null);
+const LV_ATTRS = ['x', 'y', 'w', 'size', 'color', 'bg', 'border', 'lh'];
+const lvAttrs = (t) => JSON.stringify(LV_ATTRS.map((a) => (t[a] === undefined ? null : t[a])));
+// Absätze → Zeichen [{ ch, k }]; jeder Absatz beginnt mit einem Trenner, der sein Format trägt
+function lvChars(paras) {
+  const out = [];
+  for (const p of paras || []) {
+    out.push({ ch: '\n', k: 'P' + JSON.stringify([p.list || '', !!p.h, p.align || '']) });
+    for (const sp of p.spans || []) {
+      const k = JSON.stringify([!!sp.b, !!sp.i, !!sp.u, sp.c || '']);
+      for (const ch of Array.from(String(sp.t || ''))) out.push({ ch, k });
+    }
+  }
+  return out;
+}
+function lvParas(chars) {
+  const paras = [];
+  let p = null;
+  for (const c of chars) {
+    if (c.k[0] === 'P') {
+      const [list, h, align] = JSON.parse(c.k.slice(1));
+      p = { spans: [] };
+      if (list) p.list = list;
+      if (h) p.h = true;
+      if (align) p.align = align;
+      paras.push(p);
+      continue;
+    }
+    if (!p) { p = { spans: [] }; paras.push(p); }
+    const last = p.spans[p.spans.length - 1];
+    if (last && last._k === c.k) { last.t += c.ch; continue; }
+    const [b, i, u, col] = JSON.parse(c.k), sp = { t: c.ch, _k: c.k };
+    if (b) sp.b = true;
+    if (i) sp.i = true;
+    if (u) sp.u = true;
+    if (col) sp.c = col;
+    p.spans.push(sp);
+  }
+  paras.forEach((q) => { q.spans.forEach((sp) => delete sp._k); if (!q.spans.length) q.spans.push({ t: '' }); });
+  return paras;
+}
+const lvCh = (chars) => lvH(JSON.stringify(chars));
+// geänderter Bereich: a[s..ae) wurde zu ins
+function lvHunk(a, b) {
+  const eq = (x, y) => x.ch === y.ch && x.k === y.k;
+  let s = 0;
+  while (s < a.length && s < b.length && eq(a[s], b[s])) s++;
+  let e = 0;
+  while (e < a.length - s && e < b.length - s && eq(a[a.length - 1 - e], b[b.length - 1 - e])) e++;
+  return { s, ae: a.length - e, ins: b.slice(s, b.length - e) };
+}
+// base = gemeinsamer Stand, mine = hier, theirs = vom anderen; caret = Schreibmarke in mine
+function lvMerge3(base, mine, theirs, caret = -1) {
+  const m = lvHunk(base, mine), t = lvHunk(base, theirs);
+  const noop = (h) => h.s === h.ae && !h.ins.length;
+  if (noop(t)) return { out: mine, caret };
+  const mDelta = m.ins.length - (m.ae - m.s), tDelta = t.ins.length - (t.ae - t.s);
+  // Schreibmarke im gemeinsamen Stand
+  const baseAt = (p) => (p <= m.s ? p : p >= m.s + m.ins.length ? p - mDelta : m.s);
+  if (noop(m)) return { out: theirs, caret: caret < 0 ? -1 : caret <= t.s ? caret : caret >= t.ae ? caret + tDelta : t.s + t.ins.length };
+  let out, cOut = caret;
+  if (m.ae <= t.s) {                       // erst meins, dann deins – getrennte Stellen
+    out = base.slice(0, m.s).concat(m.ins, base.slice(m.ae, t.s), t.ins, base.slice(t.ae));
+    if (caret >= 0 && baseAt(caret) >= t.ae && caret >= m.s + m.ins.length) cOut = caret + tDelta;
+  } else if (t.ae <= m.s) {
+    out = base.slice(0, t.s).concat(t.ins, base.slice(t.ae, m.s), m.ins, base.slice(m.ae));
+    if (caret >= 0) cOut = caret + tDelta;
+  } else {                                 // gleiche Stelle: beides behalten
+    const s0 = Math.min(m.s, t.s), e0 = Math.max(m.ae, t.ae);
+    const mr = mine.slice(s0, mine.length - (base.length - e0)), tr = theirs.slice(s0, theirs.length - (base.length - e0));
+    const same = mr.length === tr.length && mr.every((c, i) => c.ch === tr[i].ch && c.k === tr[i].k);
+    out = base.slice(0, s0).concat(mr, same ? [] : tr, base.slice(e0));
+    if (caret >= 0 && caret >= s0 + mr.length && !same) cOut = caret + tr.length;
+  }
+  return { out, caret: cOut };
+}
+// Schreibmarke als Zeichen-Position (über ein kurz eingefügtes Merkzeichen)
+function lvCaret(e) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !e.ed.contains(sel.getRangeAt(0).startContainer)) return -1;
+  const r = sel.getRangeAt(0).cloneRange();
+  r.collapse(true);
+  const mk = document.createTextNode('\uE000');
+  r.insertNode(mk);
+  const chars = lvChars(editorParas(e.ed, e.t));
+  mk.remove();
+  return chars.findIndex((c) => c.ch === '\uE000');
+}
+function lvSetCaret(ed, pos) {
+  const sel = getSelection(), r = document.createRange();
+  let n = 0, done = false;
+  const place = (node, off) => { r.setStart(node, off); r.collapse(true); done = true; };
+  for (const blk of ed.children) {
+    n++;
+    const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
+    let tn;
+    while (!done && (tn = w.nextNode())) {
+      const arr = Array.from(tn.data);
+      if (pos <= n + arr.length) place(tn, arr.slice(0, Math.max(0, pos - n)).join('').length);
+      else n += arr.length;
+    }
+    if (done) break;
+    if (pos <= n) { place(blk, blk.childNodes.length); break; }
+  }
+  if (!done) { r.selectNodeContents(ed); r.collapse(false); }
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+function lvEdInit(e) {
+  const src = e.src || e.t, chars = e.existing ? lvChars(textParas(src)) : [];
+  e.lvHist = new Map([[lvCh(chars), chars]]);
+  e.lvLast = lvCh(chars);
+  e.lvAttr = lvAttrs(src);
+  e.lvAttrObj = JSON.parse(e.lvAttr);
+}
+const lvHistPut = (e, v, chars) => {
+  e.lvHist.set(v, chars);
+  if (e.lvHist.size > 300) e.lvHist.delete(e.lvHist.keys().next().value);
+};
+// das gerade bearbeitete Feld, wie es jetzt aussieht (null = noch leer und neu)
+function lvEditItem(n) {
+  const e = lvEd();
+  if (!e || note !== n) return null;
+  if (!e.t.id) e.t.id = lvRid('k');
+  if (!e.lvHist) lvEdInit(e);
+  const paras = editorParas(e.ed, e.t), text = parasText(paras);
+  if (!e.existing && !text.trim() && !paras.some((p) => p.list)) return { e, item: null };
+  if (e.existing && e.src && JSON.stringify([paras, e.t.size, e.t.w, e.t.bg, e.t.border]) === e.orig && lvAttrs(e.t) === lvAttrs(e.src)) return { e, item: e.src };
+  const chars = lvChars(paras), v = lvCh(chars), a = lvAttrs(e.t);
+  if (e.lvItem && e.lvItem.lvv === v && e.lvItemA === a) return { e, item: e.lvItem };
+  lvHistPut(e, v, chars);
+  const { lvv: _v, lvb: _b, ...t } = e.t;
+  e.lvItem = { ...t, paras, text, lvv: v, lvb: e.lvLast };
+  e.lvItemA = a;
+  return { e, item: e.lvItem };
+}
+// Fassung des anderen in das offene Feld einarbeiten
+function lvMergeEditor() {
+  const e = lvEd();
+  if (!e || !e.lvRemote || lv.composing) return;
+  const o = e.lvRemote;
+  e.lvRemote = null;
+  if (!e.lvHist) lvEdInit(e);
+  const theirs = lvChars(textParas(o)), tv = lvCh(theirs);
+  const base = e.lvHist.get(o.lvb) || e.lvHist.get(e.lvLast) || [];
+  const mine = lvChars(editorParas(e.ed, e.t));
+  let r = lvMerge3(base, mine, theirs);
+  lvHistPut(e, tv, theirs);
+  e.lvLast = tv;
+  // Lage/Größe/Farbe: was hier nicht geändert wurde, kommt vom anderen
+  const mineA = JSON.parse(lvAttrs(e.t)), theirA = JSON.parse(lvAttrs(o));
+  let moved = false;
+  LV_ATTRS.forEach((a, i) => {
+    if (JSON.stringify(mineA[i]) === JSON.stringify(e.lvAttrObj[i]) && JSON.stringify(theirA[i]) !== JSON.stringify(mineA[i])) {
+      if (theirA[i] === null) delete e.t[a]; else e.t[a] = theirA[i];
+      moved = true;
+    }
+  });
+  e.lvAttrObj = theirA;
+  const changed = r.out.length !== mine.length || r.out.some((c, i) => c.ch !== mine[i].ch || c.k !== mine[i].k);
+  if (changed) {
+    const focused = document.activeElement === e.ed, caret = focused ? lvCaret(e) : -1;
+    if (caret >= 0) r = lvMerge3(base, mine, theirs, caret);
+    e.ed.innerHTML = parasToHtml({ ...e.t, paras: lvParas(r.out) });
+    if (focused) lvSetCaret(e.ed, r.caret >= 0 ? r.caret : r.out.length);
+  }
+  if (changed || moved) styleEditor();
+}
+document.addEventListener('compositionstart', () => { lv.composing = true; }, true);
+document.addEventListener('compositionend', () => { lv.composing = false; setTimeout(lvMergeEditor, 0); }, true);
+
 // ---------- Eigene Änderungen finden und schicken ----------
 function lvDiff(n) {
   const L = n.live;
   lvIds(n);
   const ops = [], seen = new Set(), pm = {};
-  for (const p of n.pages) {
+  const ed = lvEditItem(n);
+  for (const [i, p0] of n.pages.entries()) {
+    // das offene Textfeld zählt mit seinem aktuellen Text (sonst sähe es aus wie gelöscht)
+    let p = p0;
+    if (ed && ed.e.page === i) {
+      const strokes = p0.strokes.slice();
+      if (ed.item) strokes.splice(ed.e.existing ? Math.min(Math.max(0, ed.e.k), strokes.length) : strokes.length, 0, ed.item);
+      p = { ...p0, strokes };
+    }
     const m = lvPageMeta(p), h = lvH(m);
     pm[p.id] = h;
     if (L.kp[p.id] !== h) ops.push({ o: 'p', id: p.id, d: m, _h: h });
@@ -114,7 +310,8 @@ function lvDiff(n) {
   if (mh !== L.km) ops.push({ o: 'meta', title: n.title || '', paper: n.paper || '', _h: mh });
   return ops;
 }
-const lvBusyHere = () => !!((typeof editor !== 'undefined' && editor) || (typeof active !== 'undefined' && active));
+// gerade am Zeichnen: dann warten (ein offenes Textfeld hält den Abgleich NICHT mehr auf)
+const lvBusyHere = () => !!(typeof active !== 'undefined' && active);
 async function lvPush(n, all = false) {
   const L = n && n.live;
   if (!L || L.role === 'read' || L.gone || lv.pushing || !orbitReady()) return;
@@ -170,7 +367,7 @@ async function lvPush(n, all = false) {
     if (note === n) shSaveOrig();
   }
 }
-setInterval(() => { if (note && note.live && !document.hidden) lvPush(note); }, LV_TICK);
+setInterval(() => { if (note && note.live && !document.hidden) { lvMergeEditor(); lvPush(note); } }, LV_TICK);
 document.addEventListener('visibilitychange', () => { if (document.hidden && note && note.live) lvPush(note); });
 
 // ---------- Fremde Änderungen übernehmen ----------
@@ -178,6 +375,17 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && not
 function lvApply(n, r, t0) {
   const L = n.live, open = note === n;
   if (open && lvBusyHere()) return false;
+  const ed = open ? lvEd() : null, edId = ed && ed.t.id;
+  if (ed) {
+    // Seiten kommen dazu/weg/ändern die Höhe → Seiten werden neu aufgebaut; das wartet, bis das Textfeld zu ist
+    const ord = Array.isArray(r.order) && r.order.length && r.order.join() !== n.pages.map((p) => p.id).join();
+    const hch = (r.pages || []).some((pr) => {
+      if (pr.c === lv.cid) return false;
+      if (pr.x) return true;
+      try { const m = JSON.parse(pr.d), old = n.pages.find((p) => p.id === pr.id); return !old || (old.h || 0) !== (m.h || 0); } catch { return false; }
+    });
+    if (ord || hch) return false;
+  }
   L.role = r.role;
   L.ownerName = r.ownerName;
   delete L.gone;
@@ -231,7 +439,13 @@ function lvApply(n, r, t0) {
     n.pages.forEach((p, i) => p.strokes.forEach((s) => where.set(s.id, i)));
     const arr = (i) => { if (!work.has(i)) work.set(i, n.pages[i].strokes.slice()); return work.get(i); };
     for (const sr of r.strokes) {
-      if (sr.c === lv.cid || recent(sr.id)) continue;
+      if (sr.c === lv.cid) continue;
+      if (edId && sr.id === edId) {
+        // das Feld, in dem hier gerade getippt wird: zusammenführen statt ersetzen
+        if (!sr.x) { try { const o = lvSafe(JSON.parse(sr.d, lvRev)); if (o && o.tool === 'text') ed.lvRemote = o; } catch {} }
+        continue;
+      }
+      if (recent(sr.id)) continue;
       const cur = where.get(sr.id);
       if (sr.x) {
         if (cur !== undefined) { const a = arr(cur), k = a.findIndex((s) => s.id === sr.id); if (k >= 0) a.splice(k, 1); where.delete(sr.id); }
@@ -280,6 +494,7 @@ function lvApply(n, r, t0) {
     if (r.by && r.by !== lvName() && open && L.loaded && (r.strokes || []).some((s) => s.c !== lv.cid)) lvToastOnce(r.by);
   }
   lvFetchBlobs(n);
+  if (ed && ed.lvRemote) setTimeout(lvMergeEditor, 0);
   return true;
 }
 let lvToastAt = 0;
