@@ -395,7 +395,7 @@ async function slPageImg(img, n, page, gen) {
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawPaper(ctx, n.paper, pgH(page));
+  drawPaper(ctx, n.paper, pgH(page), page.tpl);
   if (bg) ctx.drawImage(bg, page.bg.x, page.bg.y, page.bg.width, page.bg.height);
   for (const s of page.strokes) {
     if (s.tool !== 'image') { drawStroke(ctx, s); continue; }

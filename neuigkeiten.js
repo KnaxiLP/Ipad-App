@@ -5,6 +5,21 @@
 
 const CHANGELOG = [
   {
+    v: '11.25.0-beta', date: '2026-12-11', title: 'Goodnotes-Import ohne Qualitätsverlust',
+    neu: [
+      'Goodnotes-Vorlagen (kariert, liniert …) kommen als Vektor rein – gestochen scharf in jeder Zoomstufe, auch im PDF-Export, und ohne Internet',
+      'Eingefügte Bilder aus Goodnotes werden übernommen, als Original-JPEG ohne neues Komprimieren',
+      'Striche exakt wie in Goodnotes: Kurven fein übernommen und nicht nochmal geglättet; Textmarker in der richtigen Farbe',
+      'Seitenformat bleibt erhalten, neue Seiten bekommen dieselbe Vorlage',
+      'Kurzbefehl-Anleitung: Schritt „URL öffnen“, damit sich Orbit nach dem Teilen gleich öffnet'
+    ],
+    fix: [
+      'Gelöschte oder wegradierte Goodnotes-Elemente tauchen nicht mehr auf',
+      'Reihenfolge stimmt: was in Goodnotes oben liegt (z. B. Abdeckbalken über Text), liegt auch in Orbit oben',
+      'Gerade Linien aus Goodnotes haben keine Zacken zur Seitenecke mehr'
+    ]
+  },
+  {
     v: '11.24.1-beta', date: '2026-12-11', title: 'Kurzbefehl-Anleitung korrigiert',
     fix: ['Anleitung für den Kurzbefehl: die Aktion heißt „Inhalte von URL abrufen“, und „Apps und 18 weitere“ auf Bilder, PDFs und Dateien einschränken']
   },

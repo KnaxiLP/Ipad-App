@@ -8,7 +8,7 @@ const PAGE_H = 1414;
 const pgH = (p) => (p && p.h) || PAGE_H;
 const pageHi = (i) => pgH(note && note.pages[i]);
 // leere Seite im Format einer anderen (im Buch also nicht plötzlich A4)
-const blankPage = (ref) => (ref && ref.h ? { strokes: [], h: ref.h } : { strokes: [] });
+const blankPage = (ref) => ({ strokes: [], ...(ref && ref.h ? { h: ref.h } : {}), ...(ref && ref.tpl ? { tpl: ref.tpl } : {}) });
 const MAX_PAGES = 300;          // reicht für Bücher
 const PEN_COLORS = ['#1c1c1e', '#2563eb', '#dc2626', '#16a34a', '#9333ea'];
 const MARKER_COLORS = ['#fde047', '#86efac', '#93c5fd', '#f9a8d4', '#fdba74'];
@@ -747,7 +747,70 @@ function forEachDot(fn, H = H) {
   for (let x = 30; x < PAGE_W; x += 30) for (let y = 30; y < H; y += 30) fn(x, y);
 }
 
-function paperSvg(paper, H = H) {
+// ---------- Vorlage einer Seite als Vektor (z. B. aus Goodnotes) ----------
+// page.tpl = [{ fill, eo } oder { stroke, w, cap, join, dash } + d: Pfad-Befehle in Seiten-Einheiten].
+// Kommt sie aus einer geteilten Notiz, ist sie fremd: Farben, Befehle und Zahlen werden geprüft.
+const TPL_HEX = /^#[0-9a-fA-F]{6}$/, TPL_N = { M: 2, L: 2, C: 6, Z: 0 };
+const TPL_CAPS = ['butt', 'round', 'square'], TPL_JOINS = ['miter', 'round', 'bevel'];
+const tplCache = new WeakMap();
+const tplNum = (v, lo, hi, def) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def);
+function tplList(tpl) {
+  if (!Array.isArray(tpl)) return null;
+  let out = tplCache.get(tpl);
+  if (out) return out;
+  out = [];
+  for (const it of tpl) {
+    if (!it || typeof it !== 'object' || !Array.isArray(it.d)) continue;
+    const fill = TPL_HEX.test(it.fill) ? it.fill : null, stroke = TPL_HEX.test(it.stroke) ? it.stroke : null;
+    if (!fill && !stroke) continue;
+    const d = it.d.filter((c) => Array.isArray(c) && TPL_N[c[0]] !== undefined && c.length === TPL_N[c[0]] + 1 && c.slice(1).every((v) => typeof v === 'number' && Number.isFinite(v)));
+    if (!d.length) continue;
+    out.push({
+      fill, stroke, d, eo: !!it.eo,
+      w: tplNum(it.w, 0.1, 100, 1), cap: TPL_CAPS[it.cap] ? it.cap : 0, join: TPL_JOINS[it.join] ? it.join : 0,
+      dash: Array.isArray(it.dash) ? it.dash.filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0).slice(0, 8) : []
+    });
+  }
+  tplCache.set(tpl, out);
+  return out;
+}
+function tplSvg(tpl, H) {
+  let s = `<rect width="${PAGE_W}" height="${H}" fill="#fff"/>`;
+  for (const it of tplList(tpl) || []) {
+    const d = cmdsToSvg(it.d);
+    if (it.fill) s += `<path fill="${it.fill}"${it.eo ? ' fill-rule="evenodd"' : ''} d="${d}"/>`;
+    if (it.stroke) s += `<path fill="none" stroke="${it.stroke}" stroke-width="${num(it.w)}" stroke-linecap="${TPL_CAPS[it.cap]}" stroke-linejoin="${TPL_JOINS[it.join]}"${it.dash.some((v) => v > 0) ? ` stroke-dasharray="${it.dash.map(num).join(' ')}"` : ''} d="${d}"/>`;
+  }
+  return s;
+}
+function tplCanvas(ctx, tpl, H) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PAGE_W, H);
+  for (const it of tplList(tpl) || []) {
+    cmdsToCanvas(ctx, it.d);
+    if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(it.eo ? 'evenodd' : 'nonzero'); }
+    if (it.stroke) {
+      ctx.save();
+      ctx.strokeStyle = it.stroke; ctx.lineWidth = it.w;
+      ctx.lineCap = TPL_CAPS[it.cap]; ctx.lineJoin = TPL_JOINS[it.join];
+      if (it.dash.some((v) => v > 0)) ctx.setLineDash(it.dash);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+function tplPdf(tpl) {
+  let c = '';
+  for (const it of tplList(tpl) || []) {
+    const d = cmdsToPdf(it.d);
+    if (it.fill) c += `${pdfColor(it.fill)} rg\n${d}${it.eo ? 'f*' : 'f'}\n`;
+    if (it.stroke) c += `q ${pdfColor(it.stroke)} RG ${num(it.w)} w ${it.cap} J ${it.join} j [${it.dash.some((v) => v > 0) ? it.dash.map(num).join(' ') : ''}] 0 d\n${d}S Q\n`;
+  }
+  return c;
+}
+
+function paperSvg(paper, H = H, tpl) {
+  if (tplList(tpl)) return tplSvg(tpl, H);
   let s = `<rect width="${PAGE_W}" height="${H}" fill="#fff"/>`;
   paperLines(paper, H).forEach(([color, w, cmds]) => {
     s += `<path fill="none" stroke="${color}" stroke-width="${w}" d="${cmdsToSvg(cmds)}"/>`;
@@ -756,7 +819,8 @@ function paperSvg(paper, H = H) {
   return s;
 }
 
-function drawPaper(ctx, paper, H = H) {
+function drawPaper(ctx, paper, H = H, tpl) {
+  if (tplList(tpl)) return tplCanvas(ctx, tpl, H);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, PAGE_W, H);
   paperLines(paper, H).forEach(([color, w, cmds]) => {
@@ -773,7 +837,7 @@ function drawPaper(ctx, paper, H = H) {
 
 function renderPageTo(ctx, page, scale) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  drawPaper(ctx, note.paper, pgH(page));
+  drawPaper(ctx, note.paper, pgH(page), page.tpl);
   if (page.bg) {
     bgUrl(page.bg);
     const img = bgImgs.get(page.bg);
@@ -897,7 +961,7 @@ function drawPage(i) {
   if (!pe) return;
   if (pe.far && note.pages.length > VIRT_MIN && !pageBusy(i)) { pe.unloaded = false; return unloadPage(i); }   // weit weg: erst beim Hinscrollen
   pe.unloaded = false;
-  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i)) + bgSvg(note.pages[i].bg);
+  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i), note.pages[i].tpl) + bgSvg(note.pages[i].bg);
   pe.ink.innerHTML = note.pages[i].strokes.map(strokeSvg).join('');
   pe.notes.innerHTML = snMarksSvg(i);
   clearTimeout(snColTimer);
@@ -3025,7 +3089,7 @@ function libDrawThumb(n, cv) {
     const page = n.pages[0] || { strokes: [] };
     ctx.save();
     ctx.setTransform(s, 0, 0, s, 0, 0);
-    drawPaper(ctx, n.paper, pgH(page));
+    drawPaper(ctx, n.paper, pgH(page), page.tpl);
     ctx.restore();
     const ink = () => { ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0); page.strokes.forEach((st) => drawStroke(ctx, st)); ctx.restore(); };
     if (page.bg && (page.bg.data || page.bg.ref)) {
@@ -3684,10 +3748,12 @@ function buildPdf(pages, paper) {
       c += `q ${num(bg.width * S)} 0 0 ${num(bg.height * S)} ${num(bg.x * S)} ${num(PH * S - (bg.y + bg.height) * S)} cm ${im} Do Q\n`;
     }
     c += `q\n${S.toFixed(6)} 0 0 ${(-S).toFixed(6)} 0 ${H} cm\n1 J 1 j\n`;
-    if (!page.bg && !page.plain) paperLines(paper, PH).forEach(([color, w, cmds]) => {
+    const tplOn = !page.bg && !!tplList(page.tpl);
+    if (tplOn) c += tplPdf(page.tpl);
+    if (!page.bg && !page.plain && !tplOn) paperLines(paper, PH).forEach(([color, w, cmds]) => {
       c += `${pdfColor(color)} RG ${w} w\n${cmdsToPdf(cmds)}S\n`;
     });
-    if (paper === 'dots' && !page.bg && !page.plain) {
+    if (paper === 'dots' && !page.bg && !page.plain && !tplOn) {
       c += `${pdfColor('#b4b4bb')} rg\n`;
       forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); }, PH);
       c += 'f\n';
@@ -6020,7 +6086,7 @@ async function poThumb(img, page) {
   poCanvas.width = W; poCanvas.height = H;
   const ctx = poCanvas.getContext('2d');
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawPaper(ctx, note.paper, pgH(page));
+  drawPaper(ctx, note.paper, pgH(page), page.tpl);
   if (bgImg) ctx.drawImage(bgImg, page.bg.x, page.bg.y, page.bg.width, page.bg.height);
   page.strokes.forEach((st) => drawStroke(ctx, st));
   img.src = poCanvas.toDataURL('image/jpeg', 0.8);
