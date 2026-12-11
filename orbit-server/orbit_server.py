@@ -224,13 +224,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply_file(self, status, f):
         # große Dateien stückweise schicken, nicht erst komplett in den Speicher laden
-        self.send_response(status)
-        self.cors()
-        self.send_header('Content-Type', 'application/octet-stream')
-        self.send_header('Content-Length', str(f.size))
-        self.send_header('Cache-Control', 'no-store')
-        self.end_headers()
-        with open(f.path, 'rb') as fh:
+        try:
+            fh = open(f.path, 'rb')
+        except OSError:                      # gerade eben abgeholt/aufgeräumt
+            raise ApiError(404, 'Datei nicht (mehr) da')
+        with fh:
+            size = os.fstat(fh.fileno()).st_size
+            self.send_response(status)
+            self.cors()
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Length', str(size))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
             shutil.copyfileobj(fh, self.wfile, 1024 * 1024)
 
     def read_to(self, out, limit):
@@ -257,7 +262,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 raise ApiError(400, 'Ungültige Übertragung')
             if size == 0:
-                self.rfile.readline(100)
+                while self.rfile.readline(1000) not in (b'\r\n', b'\n', b''):   # evtl. Trailer-Zeilen bis zur Leerzeile
+                    pass
                 return total
             if total + size > limit:
                 raise ApiError(413, 'Zu groß')
