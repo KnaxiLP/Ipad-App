@@ -130,7 +130,9 @@ if (!IS_IOS) document.body.classList.add('manual-touch');
 
 // ---------- Zustand ----------
 let note = null;
-let tool = store.get('noteTool', 'pen');
+// Standard-Stift ist der Kugelschreiber (einmalig auch für alle, die bisher beim Füller waren)
+if (!store.get('ballDefault', false)) { if (store.get('noteTool', 'pen') === 'pen') store.set('noteTool', 'ball'); store.set('ballDefault', true); }
+let tool = store.get('noteTool', 'ball');
 if (!['pen', 'ball', 'brush', 'marker', 'eraser', 'text'].includes(tool)) tool = 'pen';
 Object.defineProperty(window, 'noteTool', { get: () => tool });
 const colorSel = store.get('noteColors', { pen: 0, marker: 0 });
@@ -6726,7 +6728,7 @@ window.appFlush.push(async () => { commitEditor(); await flushNoteSave(); });
 // Thematische Gruppen: der Knopf zeigt das zuletzt benutzte Werkzeug der Gruppe.
 // Antippen wählt es, nochmal antippen (oder ▾) öffnet die Gruppe. Die Original-Knöpfe wandern ins Menü.
 const TOOL_GROUPS = [
-  ['write', 'Schreiben', [['[data-tool="pen"]', 'Füller'], ['[data-tool="ball"]', 'Kugelschreiber'], ['[data-tool="brush"]', 'Pinsel'], ['[data-tool="text"]', 'Text']]],
+  ['write', 'Schreiben', [['[data-tool="ball"]', 'Kugelschreiber'], ['[data-tool="pen"]', 'Füller'], ['[data-tool="brush"]', 'Pinsel'], ['[data-tool="text"]', 'Text']]],
   ['pick', 'Auswählen', [['[data-tool="lasso"]', 'Lasso'], ['[data-tool="select"]', 'Pfeil'], ['[data-tool="laser"]', 'Laserpointer'], ['#image-insert', 'Bild einfügen']]],
   ['math', 'Mathe', [['[data-tool="math"]', 'Formel'], ['[data-tool="coord"]', 'Koordinatensystem'], ['[data-tool="graph"]', 'Kurve'], ['#ruler-toggle', 'Lineal']]]
 ];

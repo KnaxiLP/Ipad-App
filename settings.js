@@ -1,21 +1,21 @@
 // ---------- Einstellungen ----------
 // Alles an einer Stelle. Wird nach notes.js geladen und greift direkt auf deren Werte zu.
 const TOOLBAR_OPTIONAL = [
-  ['#fav-group', 'favs', 'Stift-Favoriten'], ['[data-tool="ball"]', 'ball', 'Kugelschreiber'], ['[data-tool="brush"]', 'brush', 'Pinsel'], ['[data-tool="laser"]', 'laser', 'Laserpointer'], ['[data-tool="marker"]', 'marker', 'Textmarker'],
+  ['#fav-group', 'favs', 'Stift-Favoriten'], ['[data-tool="pen"]', 'pen', 'Füller'], ['[data-tool="brush"]', 'brush', 'Pinsel'], ['[data-tool="laser"]', 'laser', 'Laserpointer'], ['[data-tool="marker"]', 'marker', 'Textmarker'],
   ['[data-tool="text"]', 'text', 'Text'], ['[data-tool="lasso"]', 'lasso', 'Lasso'], ['[data-tool="select"]', 'select', 'Auswahl-Pfeil'],
   ['#image-insert', 'image', 'Bild einfügen'], ['[data-tool="snote"]', 'snote', 'Side Notes'], ['[data-tool="math"]', 'math', 'Formel'],
   ['[data-tool="coord"]', 'coord', 'Koordinatensystem'], ['[data-tool="graph"]', 'graph', 'Kurven-Werkzeug'], ['#ruler-toggle', 'ruler', 'Lineal'], ['#shape-toggle', 'shape', 'Formerkennung-Knopf'],
   ['.zoom-group', 'zoom', 'Zoom-Knöpfe'], ['#finger-toggle', 'finger', 'Finger-Knopf']
 ];
-let hiddenTools = new Set(store.get('hiddenTools', []));
+let hiddenTools = new Set(store.get('hiddenTools', []).filter((id) => id !== 'ball'));
 
 function applyTools() {
   for (const [selector, id] of TOOLBAR_OPTIONAL) {
     document.querySelectorAll('#toolbar ' + selector).forEach((el) => { el.hidden = hiddenTools.has(id); });
   }
-  // ausgeblendetes Werkzeug war aktiv → zurück zum Füller
+  // ausgeblendetes Werkzeug war aktiv → zurück zum Kugelschreiber
   const cur = document.querySelector(`#toolbar [data-tool="${tool}"]`);
-  if (cur && cur.hidden) document.querySelector('#toolbar [data-tool="pen"]').click();
+  if (cur && cur.hidden) document.querySelector('#toolbar [data-tool="ball"]').click();
   tgUpdate();
 }
 

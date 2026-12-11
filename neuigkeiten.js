@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.23.1-beta', date: '2026-12-11', title: 'Kugelschreiber als Standard',
+    neu: [
+      'Der Kugelschreiber ist jetzt der Standard-Stift: vorne in der Werkzeugleiste und in der Gruppe „Schreiben“',
+      'Der Kugelschreiber bleibt immer sichtbar – den Füller kann man jetzt ausblenden'
+    ]
+  },
+  {
     v: '11.23.0-beta', date: '2026-12-11', title: 'Listen, Favoriten & Werkzeugleiste',
     neu: [
       'Aufgaben: mehrere eigene Listen (z. B. Einkaufen, Sport) mit Farbe – „＋ Liste“, gewählte Liste nochmal antippen zum Umbenennen/Löschen, „Alle“ zeigt alles',

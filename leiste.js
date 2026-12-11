@@ -4,7 +4,7 @@
 // Ausrichtung und Anzahl der Favoriten. Gespeichert in „tbLayout“.
 
 const TB_SECTIONS = [['undo', 'Rückgängig / Wiederholen'], ['tools', 'Werkzeuge'], ['favs', 'Favoriten', 'favs'], ['colors', 'Farben'], ['sizes', 'Größen'], ['zoom', 'Zoom', 'zoom'], ['finger', 'Finger-Knopf', 'finger']];
-const TB_TOOLS = [['pen', 'Füller'], ['ball', 'Kugelschreiber', 'ball'], ['brush', 'Pinsel', 'brush'], ['marker', 'Textmarker', 'marker'], ['eraser', 'Radierer'],
+const TB_TOOLS = [['ball', 'Kugelschreiber'], ['pen', 'Füller', 'pen'], ['brush', 'Pinsel', 'brush'], ['marker', 'Textmarker', 'marker'], ['eraser', 'Radierer'],
   ['text', 'Text', 'text'], ['lasso', 'Lasso', 'lasso'], ['select', 'Auswahl-Pfeil', 'select'], ['laser', 'Laserpointer', 'laser'], ['image-insert', 'Bild einfügen', 'image'],
   ['snote', 'Side Notes', 'snote'], ['math', 'Formel', 'math'], ['graph', 'Kurven-Werkzeug', 'graph'], ['coord', 'Koordinatensystem', 'coord'],
   ['ruler-toggle', 'Lineal', 'ruler'], ['shape-toggle', 'Formerkennung-Knopf', 'shape']];
@@ -107,7 +107,7 @@ function renderToolbarSettings(box) {
   h2.textContent = 'Werkzeuge';
   const p2 = document.createElement('p');
   p2.className = 'muted small-text set-note';
-  p2.textContent = 'Was du nicht brauchst, ausschalten – die Leiste wird kürzer. Füller und Radierer bleiben immer.';
+  p2.textContent = 'Was du nicht brauchst, ausschalten – die Leiste wird kürzer. Kugelschreiber und Radierer bleiben immer.';
   const g2 = document.createElement('div');
   g2.className = 'list-group w-set';
   tbLayout.tools.forEach((k, i) => {
