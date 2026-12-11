@@ -452,10 +452,12 @@ function markerAttrs(color, width) {
 const elUrls = new WeakMap();
 const elImgs = new WeakMap();
 
+// Bilder sind JPEG, aus Goodnotes übernommene auch PNG (mit Durchsichtigkeit)
+const imgType = (d) => (d && d[0] === 0x89 && d[1] === 0x50 ? 'image/png' : 'image/jpeg');
 function imageUrl(data) {
   let u = elUrls.get(data);
   if (!u) {
-    u = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+    u = URL.createObjectURL(new Blob([data], { type: imgType(data) }));
     elUrls.set(data, u);
     const img = new Image();       // für den Bild-Export schon mal laden
     img.src = u;
@@ -473,7 +475,7 @@ let clipSeq = 0;
 const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 function loadJpeg(data) {
   return withTimeout(new Promise((res, rej) => {
-    const u = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+    const u = URL.createObjectURL(new Blob([data], { type: imgType(data) }));
     const im = new Image();
     im.onload = () => { res(im); setTimeout(() => URL.revokeObjectURL(u), 2000); };
     im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Bild nicht lesbar')); };
@@ -533,7 +535,8 @@ function imageFull(s) {
 // einmal berechnet und für Bildschirm, Bild- und PDF-Export gleich benutzt.
 const TEXT_FONT = 'Helvetica, Arial, sans-serif';
 const TEXT_SIZES = { 1: 18, 2: 24, 4: 36 };   // Schriftgröße je Stärke-Knopf (24 ≈ 14 pt auf A4)
-const TEXT_LH = 1.3;                          // Zeilenabstand
+const TEXT_LH = 1.3;                          // Zeilenabstand (Textfelder aus Goodnotes: t.lh = 1,2)
+const textLh = (t) => (typeof t.lh === 'number' && t.lh >= 0.8 && t.lh <= 3 ? t.lh : TEXT_LH);
 const measureCtx = document.createElement('canvas').getContext('2d');
 const layoutCache = new WeakMap();
 const TEXT_PAD = 6;                            // Innenabstand bei Hintergrund/Rahmen
@@ -558,7 +561,7 @@ function layoutText(t) {
   const lines = [];
   let y = t.y, listNo = 0;
   for (const p of textParas(t)) {
-    const fs = t.size * (p.h ? 1.35 : 1), lh = fs * TEXT_LH;
+    const fs = t.size * (p.h ? 1.35 : 1), lh = fs * textLh(t);
     listNo = p.list === 'number' ? listNo + 1 : 0;
     const prefix = p.list === 'bullet' ? '•' : p.list === 'number' ? listNo + '.' : '';
     const indent = prefix ? fs * (p.list === 'number' ? 1.6 : 1.1) : 0;
@@ -618,7 +621,7 @@ function layoutText(t) {
       y += lh;
     });
   }
-  L = { lines, h: Math.max(t.size * TEXT_LH, y - t.y) };
+  L = { lines, h: Math.max(t.size * textLh(t), y - t.y) };
   layoutCache.set(t, L);
   return L;
 }
@@ -1921,7 +1924,7 @@ function styleEditor() {
     top: (t.y / pageHi(editor.page)) * 100 + '%',
     width: (t.w / PAGE_W) * 100 + '%',
     fontSize: t.size * px + 'px',
-    lineHeight: TEXT_LH,
+    lineHeight: textLh(t),
     color: t.color,
     fontFamily: TEXT_FONT,
     background: t.bg || 'rgba(255, 255, 255, .85)',
@@ -3720,6 +3723,8 @@ function glyphImage(ch, r) {
 
 const pdfColor = (hex) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ');
 
+// PDF kennt hier nur JPEG: PNG-Bilder (aus Goodnotes) haben dafür eine JPEG-Fassung s.jpg
+const pdfImg = (s) => (imgType(s.data) === 'image/png' && s.jpg instanceof Uint8Array ? s.jpg : s.data);
 function buildPdf(pages, paper) {
   const S = 595.28 / PAGE_W;              // A4-Breite in PDF-Punkten (Höhe je Seite)
   const objs = [];                        // Index 0 = Objekt 1
@@ -3766,8 +3771,8 @@ function buildPdf(pages, paper) {
         else if (s.crop) {
           // zugeschnitten: auf den Ausschnitt begrenzen, ganzes Bild dahinter
           const f = imageFull(s);
-          c += `q ${num(s.x)} ${num(s.y)} ${num(s.w)} ${num(s.h)} re W n q ${num(f.w)} 0 0 ${num(-f.h)} ${num(f.x)} ${num(f.y + f.h)} cm ${addImage(s.data, s.pw, s.ph)} Do Q Q\n`;
-        } else c += `q ${num(s.w)} 0 0 ${num(-s.h)} ${num(s.x)} ${num(s.y + s.h)} cm ${addImage(s.data, s.pw, s.ph)} Do Q\n`;
+          c += `q ${num(s.x)} ${num(s.y)} ${num(s.w)} ${num(s.h)} re W n q ${num(f.w)} 0 0 ${num(-f.h)} ${num(f.x)} ${num(f.y + f.h)} cm ${addImage(pdfImg(s), s.pw, s.ph)} Do Q Q\n`;
+        } else c += `q ${num(s.w)} 0 0 ${num(-s.h)} ${num(s.x)} ${num(s.y + s.h)} cm ${addImage(pdfImg(s), s.pw, s.ph)} Do Q\n`;
         return;
       }
       if (s.tool === 'marker') {

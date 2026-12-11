@@ -373,7 +373,7 @@ function slShowNote(n, gen) {
 // Eine Seite als Bild zeichnen – mit eigenen Bild-Objekten, damit nichts im Speicher hängen bleibt
 const slLoadImg = (bytes) => new Promise((res) => {
   if (!bytes) return res(null);
-  const u = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+  const u = URL.createObjectURL(new Blob([bytes], { type: imgType(bytes) }));
   const im = new Image();
   im.onload = () => { URL.revokeObjectURL(u); res(im); };
   im.onerror = () => { URL.revokeObjectURL(u); res(null); };

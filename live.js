@@ -51,9 +51,9 @@ function lvSafe(o) {
   if (!o || typeof o !== 'object') return null;
   // Bilder: JPEG-Bytes unverändert durchreichen (werden nur als Bild angezeigt, nie als Code)
   const bin = {};
-  for (const k of ['data', 'cdata']) if (o[k] instanceof Uint8Array) { bin[k] = o[k]; delete o[k]; }
+  for (const k of ['data', 'cdata', 'jpg']) if (o[k] instanceof Uint8Array) { bin[k] = o[k]; delete o[k]; }
   const s = docSafe(o);
-  for (const k of ['data', 'cdata']) if (s[k] != null && !(typeof s[k] === 'string' && /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]*$/.test(s[k]))) delete s[k];
+  for (const k of ['data', 'cdata', 'jpg']) if (s[k] != null && !(typeof s[k] === 'string' && /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]*$/.test(s[k]))) delete s[k];
   Object.assign(s, bin);
   if (s.tool === 'image' && !s.data) return null;
   return s;

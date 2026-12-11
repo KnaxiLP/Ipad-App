@@ -5,6 +5,18 @@
 
 const CHANGELOG = [
   {
+    v: '11.26.0-beta', date: '2026-12-11', title: 'Goodnotes: Textfelder, Pfeile & alle Seiten',
+    neu: [
+      'Textfelder aus Goodnotes werden übernommen – mit Farben, fett, Schriftgröße und Zeilenabstand, danach ganz normal bearbeitbar',
+      'Linien, Pfeile und gebogene Pfeile aus Goodnotes kommen mit',
+      'PNG-Bilder bleiben verlustfrei (auch durchsichtige Stellen); für den PDF-Export gibt es automatisch eine JPEG-Fassung'
+    ],
+    fix: [
+      'Goodnotes-Hefte mit mehreren Seiten auf demselben Papier (z. B. verlängerte Seiten): alle Seiten kommen in der richtigen Reihenfolge, nichts liegt mehr übereinander',
+      'Leere Vorlagen-Seiten aus Goodnotes brauchen kein Internet mehr'
+    ]
+  },
+  {
     v: '11.25.0-beta', date: '2026-12-11', title: 'Goodnotes-Import ohne Qualitätsverlust',
     neu: [
       'Goodnotes-Vorlagen (kariert, liniert …) kommen als Vektor rein – gestochen scharf in jeder Zoomstufe, auch im PDF-Export, und ohne Internet',

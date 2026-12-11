@@ -5,8 +5,8 @@
 //   attachments/<id>  Vorlagen/PDFs als Seitenhintergrund und eingefügte Bilder
 // Das Format ist nicht offen dokumentiert. Übernommen wird ohne Umweg über PDF und möglichst
 // verlustfrei: Seitenformat, Vorlage als Vektor, Striche als exakte Kurven (Farbe, Dicke),
-// Textmarker, Formen und Bilder als Original-JPEG in der richtigen Reihenfolge. Gelöschte
-// Elemente werden übersprungen, Unbekanntes (z. B. Textfelder) gezählt.
+// Textmarker, Linien/Pfeile, Textfelder und Bilder als Original (JPEG/PNG) in der richtigen
+// Reihenfolge. Gelöschte Elemente werden übersprungen, Unbekanntes gezählt.
 
 // ZIP lesen (zentrales Verzeichnis, „deflate“ über DecompressionStream)
 async function gnUnzip(buf) {
@@ -236,40 +236,101 @@ function gnElement(q) {
   return { kind: 'unknown' };
 }
 
+// Textfeld (Feld 21): Position (20.1, Maßstab 20.3), Größe (32.2) und Text als Abschnitte (32.1.2,
+// LZ4-gepackt): je Abschnitt Text + Stil (fett = 2, Farbe = 3, Schriftgröße = 40; -404 = Standard 24)
+const GN_TEXT_SIZE = 24, GN_TEXT_LH = 1.2;
+function gnTextEl(q) {
+  const p20 = gnSub(q, 20), o = gnSub(p20, 1);
+  const sc = (p20[3] && gnF32(p20[3][0])) || 1;
+  const body = gnSub(q, 32), size = gnSub(body, 2), content = gnSub(body, 1);
+  const raw = content[2] ? gnBv4(content[2][0]) : null;
+  if (!raw || !raw.length) return { kind: 'unknown' };
+  const runs = [];
+  for (const rb of gnMsg(raw)[1] || []) {
+    const r = gnMsg(rb), a = gnSub(r, 2);
+    const fs = a[40] ? gnF32(a[40][0]) : 0;
+    runs.push({ t: gnStr(r[1] && r[1][0]), b: !!(a[2] && a[2][0] === 1), c: a[3] ? gnColor(gnMsg(a[3][0])).hex : '#000000', fs: fs > 0 && fs < 1000 ? fs : GN_TEXT_SIZE });
+  }
+  if (!runs.some((r) => r.t.trim())) return null;
+  return { kind: 'text', x: gnF32(o[1] && o[1][0]), y: gnF32(o[2] && o[2][0]), w: gnF32(size[1] && size[1][0]) * sc, sc, runs };
+}
+
+// Linie/Pfeil (Feld 22): 20 = Linienzug, 21 = Linie/Kurve (2 = Kontrollpunkte), je 1 = Start,
+// 3 = Ende; 31 = Pfeilspitze am Ende, 30 = am Anfang; 32 = Dicke + Farbe; 4 = gelöscht
+function gnLineEl(q) {
+  if (q[4] && q[4][0] === 1) return null;
+  const st = gnSub(q, 32), width = (st[1] && gnF32(st[1][0])) || 2, col = gnColor(gnSub(gnSub(st, 3), 1));
+  const P = (m) => [gnF32(m[1] && m[1][0]), gnF32(m[2] && m[2][0])];
+  const curve = !!q[21], L = gnSub(q, curve ? 21 : 20);
+  const a = P(gnSub(gnSub(L, 1), 1)), b = P(gnSub(gnSub(L, 3), 1)), mids = (L[2] || []).map((v) => P(gnMsg(v)));
+  let part = [[a[0], a[1], 0.5]];
+  if (curve && mids.length === 1) gnQuadTo(part, mids[0][0], mids[0][1], b[0], b[1]);
+  else if (curve && mids.length === 2) {
+    const [c1, c2] = mids, n = Math.max(2, Math.min(96, Math.ceil(Math.hypot(c1[0] - a[0], c1[1] - a[1]) + Math.hypot(c2[0] - c1[0], c2[1] - c1[1]) + Math.hypot(b[0] - c2[0], b[1] - c2[1]))));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      part.push([u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * b[0], u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * b[1], 0.5]);
+    }
+  } else part = [a, ...mids, b].map((p) => [p[0], p[1], 0.5]);
+  const parts = [part];
+  // Pfeilspitze: zwei kurze Striche zurück, Richtung aus dem letzten Stück der Linie
+  const head = (pts, atEnd) => {
+    const tip = atEnd ? pts[pts.length - 1] : pts[0], L = Math.max(9, 4.5 * width);
+    let ref = null;
+    for (let i = atEnd ? pts.length - 2 : 1; atEnd ? i >= 0 : i < pts.length; i += atEnd ? -1 : 1) {
+      if (Math.hypot(pts[i][0] - tip[0], pts[i][1] - tip[1]) >= L * 0.8) { ref = pts[i]; break; }
+      ref = pts[i];
+    }
+    if (!ref) return;
+    const ang = Math.atan2(tip[1] - ref[1], tip[0] - ref[0]), w = 0.5;
+    parts.push([[tip[0] - L * Math.cos(ang - w), tip[1] - L * Math.sin(ang - w), 0.5], [tip[0], tip[1], 0.5], [tip[0] - L * Math.cos(ang + w), tip[1] - L * Math.sin(ang + w), 0.5]]);
+  };
+  if (q[31] && q[31][0] === 1) head(part, true);
+  if (q[30] && q[30][0] === 1) head(part, false);
+  return { kind: 'shape', parts, width, color: col.hex, alpha: col.alpha, onWhite: col.onWhite };
+}
+
 // Ebene einlesen. Neuere Dateien haben je Element einen Kopf (ID, Reihenfolge, gelöscht?,
 // Anhang bei Bildern) und einen Datensatz: Strich in Feld 7, Bild als verschachtelte Nachricht
-// in Feld 1. Die letzte Fassung zählt; Reihenfolge (was liegt oben) steht im Kopf, Feld 9.
+// in Feld 1, Textfeld in 21, Linie/Pfeil in 22. Die letzte Fassung zählt; die Reihenfolge
+// (was liegt oben) steht im Kopf, Feld 9.
 const GN_UUID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 function gnLayer(b) {
   const els = new Map(), head = new Map();
   let seq = 0;
+  const put = (id, el) => els.set(id, { el, seq: els.has(id) ? els.get(id).seq : seq++ });
+  const uid = (v) => { const x = v ? gnStr(v) : ''; return GN_UUID.test(x) ? x : ''; };
   for (const r of gnRecords(b)) {
     const m = gnMsg(r), keys = Object.keys(m);
     const hid = m[1] && m[1][0] && m[1][0].length === 36 ? gnStr(m[1][0]) : '';
     if (hid && GN_UUID.test(hid) && (m[8] || m[9] || m[2]) && !(m[7] && m[7][0].length !== 36)) {
-      head.set(hid, { del: !!(m[3] && m[3][0] === 1), z: m[9] ? m[9][0] : 0, dev: m[8] ? m[8][0] : 0, att: m[7] ? gnStr(m[7][0]) : '' });
+      head.set(hid, { del: !!(m[3] && m[3][0] === 1), z: m[9] ? m[9][0] : 0, dev: m[8] ? m[8][0] : 0, atts: [uid(m[7] && m[7][0]), uid(m[4] && m[4][0])] });
       continue;
     }
     if (m[7]) {
       const q = gnMsg(m[7][0]), id = gnStr(q[1] && q[1][0]);
       let el;
       try { el = gnElement(q); } catch { el = { kind: 'unknown' }; }
-      els.set(id, { el, seq: els.has(id) ? els.get(id).seq : seq++ });
+      put(id, el);
+    } else if (keys.length === 1 && (m[21] || m[22] || m[9])) {
+      const q = gnMsg((m[21] || m[22] || m[9])[0]), id = gnStr(q[1] && q[1][0]);
+      let el;
+      try { el = m[21] ? gnTextEl(q) : m[22] ? gnLineEl(q) : { kind: 'unknown' }; } catch { el = { kind: 'unknown' }; }
+      put(id, el);
     } else if (keys.length === 1 && m[1]) {
       const q = gnMsg(m[1][0]), id = gnStr(q[1] && q[1][0]), fr = gnSub(q, 2);
       if (!GN_UUID.test(id) || !fr[1] || !fr[2]) continue;
       const o = gnMsg(fr[1][0]), s = gnMsg(fr[2][0]);
-      const el = q[14] && q[14][0] === 1 ? null : {
-        kind: 'image', x: gnF32(o[1] && o[1][0]), y: gnF32(o[2] && o[2][0]), w: gnF32(s[1] && s[1][0]), h: gnF32(s[2] && s[2][0])
-      };
-      els.set(id, { el, seq: els.has(id) ? els.get(id).seq : seq++ });
+      put(id, q[14] && q[14][0] === 1 ? null : {
+        kind: 'image', x: gnF32(o[1] && o[1][0]), y: gnF32(o[2] && o[2][0]), w: gnF32(s[1] && s[1][0]), h: gnF32(s[2] && s[2][0]), atts: [uid(q[4] && q[4][0])]
+      });
     }
   }
   const out = [];
   for (const [id, { el, seq: sq }] of els) {
     const h = head.get(id);
     if (!el || (h && h.del)) continue;
-    if (el.kind === 'image') { if (!h || !h.att) continue; el.att = h.att; }
+    if (el.kind === 'image') el.atts = [...(h ? h.atts : []), ...el.atts].filter(Boolean);
     out.push({ el, z: h ? h.z : 0, dev: h ? h.dev : 0, sq });
   }
   out.sort((a, b) => a.z - b.z || a.dev - b.dev || a.sq - b.sq);
@@ -304,15 +365,17 @@ function gnJpegInfo(b) {
   }
   return null;
 }
-// Bild-Anhang → { data (JPEG), w, h }. Normale Farb-JPEGs bleiben Byte für Byte erhalten;
-// andere Formate (PNG, HEIC …) werden in voller Größe (bis 4096 px) als JPEG gespeichert.
-async function gnImage(bytes) {
-  const info = gnJpegInfo(bytes);
-  if (info && info.comps === 3 && info.orient === 1 && info.w <= 8192 && info.h <= 8192 && bytes.length <= 12e6) {
-    return { data: bytes.slice(), w: info.w, h: info.h };
-  }
+// PNG-Kopf: Größe
+function gnPngInfo(b) {
+  if (!b || b.length < 33 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4e || b[3] !== 0x47) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return { w: dv.getUint32(16), h: dv.getUint32(20) };
+}
+// Bild auf weißem Grund als JPEG (für Formate, die Orbit nicht direkt speichert, und als
+// Ersatz im PDF-Export für PNGs)
+async function gnToJpeg(bytes, max = 4096, q = 0.95) {
   const bmp = await createImageBitmap(new Blob([bytes]));
-  const k = Math.min(1, 4096 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   const ctx = c.getContext('2d');
@@ -320,8 +383,23 @@ async function gnImage(bytes) {
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
   if (bmp.close) bmp.close();
-  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', q));
   return { data: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+}
+// Bild-Anhang → { data, w, h, jpg? }. JPEGs und PNGs bleiben Byte für Byte erhalten (PNG mit
+// Durchsichtigkeit); PNGs bekommen für den PDF-Export eine JPEG-Fassung dazu. Andere Formate
+// (HEIC …) werden in voller Größe (bis 4096 px) als JPEG gespeichert.
+async function gnImage(bytes, asBg) {
+  const info = gnJpegInfo(bytes);
+  if (info && info.comps === 3 && info.orient === 1 && info.w <= 8192 && info.h <= 8192 && bytes.length <= 12e6) {
+    return { data: bytes.slice(), w: info.w, h: info.h };
+  }
+  const png = !asBg && gnPngInfo(bytes);
+  if (png && png.w <= 8192 && png.h <= 8192 && bytes.length <= 12e6) {
+    const j = await gnToJpeg(bytes, 8192, 0.92);
+    return { data: bytes.slice(), w: png.w, h: png.h, jpg: j.data };
+  }
+  return gnToJpeg(bytes);
 }
 
 // ---------- Vorlage (PDF) als Vektor ----------
@@ -360,7 +438,9 @@ async function gnPdfVector(data, pageNo, W) {
   };
   walk(+pr[1], null, 0);
   const pg = pages[Math.max(0, Math.min(pages.length - 1, (pageNo || 1) - 1))];
-  if (!pg || !pg.box || pg.box.length !== 4 || pg.box.some((v) => !Number.isFinite(v))) return null;
+  if (!pg) return null;
+  // leere Seite ohne Größe (MediaBox 0 0 0 0): geht, solange nichts darauf gezeichnet ist
+  const okBox = pg.box && pg.box.length === 4 && pg.box.every((v) => Number.isFinite(v)) && pg.box[2] !== pg.box[0] && pg.box[3] !== pg.box[1];
   if (/\/Rotate\s+[1-9]/.test(pg.d)) return null;
   const cm = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(pg.d);
   if (!cm) return null;
@@ -386,7 +466,8 @@ async function gnPdfVector(data, pageNo, W) {
     content += new TextDecoder('latin1').decode(bytes) + '\n';
     if (content.length > 2e6) return null;
   }
-  return gnPdfPaths(content, pg.box, W);
+  const tpl = gnPdfPaths(content, okBox ? pg.box : [0, 0, 612, 792], W);
+  return tpl && (okBox || !tpl.length) ? tpl : null;
 }
 
 // Inhalts-Strom einer PDF-Seite → Vorlage (siehe tplList in notes.js)
@@ -493,7 +574,7 @@ function gnPdfPaths(content, box, W) {
     }
     if (total > 80000) return null;
   }
-  return out.length ? out.map((o) => o.it) : null;
+  return out.map((o) => o.it);      // leer = weiße Seite
 }
 
 // PDF-Seite als Bild (Seite `n`, ab 1) – nur noch für Seiten mit Text/Bildern im Hintergrund
@@ -533,21 +614,38 @@ async function readGoodnotes(file, maxPages) {
       if (!pages.has(id)) order.push(id);
       pages.set(id, { id, att: gnStr(p[4] && p[4][0]), attPage: p[5] ? p[5][0] : 1, w: gnF32(sz[1] && sz[1][0]) || 595, h: gnF32(sz[2] && sz[2][0]) || 842 });
     }
-    if (m[54]) {
-      const l = gnMsg(m[54][0]), lid = gnStr(l[2] && l[2][0]), pg = gnStr(gnSub(l, 3)[1] && gnSub(l, 3)[1][0]);
-      if (lid && pg) layers.set(lid, pg);
+    // Blatt angelegt (54) oder geändert (3): 3 = Papier (Seiten-Eintrag), 4 = Sortierschlüssel
+    for (const f of [54, 3]) if (m[f]) {
+      const l = gnMsg(m[f][0]), lid = gnStr(l[2] && l[2][0]);
+      if (!lid) continue;
+      const pg = gnStr(gnSub(l, 3)[1] && gnSub(l, 3)[1][0]), key = gnStr(gnSub(l, 4)[1] && gnSub(l, 4)[1][0]);
+      const o = layers.get(lid) || { lid, pg: '', key: '', seq: layers.size };
+      if (pg) o.pg = pg;
+      if (key) o.key = key;
+      layers.set(lid, o);
     }
   }
-  // Strich-Dateien den Seiten zuordnen
+  // Aufbau: Ein „Blatt“ (Ebene, 54) ist eine Seite im Heft, mit Sortierschlüssel; der
+  // Seiten-Eintrag (2) ist nur das Papier (Größe, Vorlage) – mehrere Blätter können sich eins
+  // teilen. Die Striche eines Blatts liegen in notes/<Blatt-ID + 1>.
   const noteFiles = gnRecords((await get('index.notes.pb')) || new Uint8Array()).map((r) => { const m = gnMsg(r); return { id: gnStr(m[1] && m[1][0]), path: gnStr(m[2] && m[2][0]) }; });
-  const byPage = new Map();
-  noteFiles.forEach((nf, k) => {
-    let pg = layers.get(nf.id);
-    if (!pg) for (const [lid, p] of layers) if (lid.slice(0, 24) === nf.id.slice(0, 24) && gnIdNum(nf.id) - gnIdNum(lid) === 1) pg = p;
-    if (!pg) pg = order.length === 1 ? order[0] : order[k];
-    if (pg) (byPage.get(pg) || byPage.set(pg, []).get(pg)).push(nf.path);
-  });
-  const ids = order.slice(0, maxPages);
+  const sheets = [...layers.values()].filter((l) => pages.has(l.pg))
+    .sort((a, b) => (a.key && b.key && a.key !== b.key ? (a.key < b.key ? -1 : 1) : a.seq - b.seq));
+  const bySheet = new Map();
+  let list;
+  if (sheets.length) {
+    noteFiles.forEach((nf) => {
+      let sh = layers.has(nf.id) ? nf.id : '';
+      if (!sh) for (const lid of layers.keys()) if (lid.slice(0, 24) === nf.id.slice(0, 24) && gnIdNum(nf.id) - gnIdNum(lid) === 1) sh = lid;
+      if (sh) (bySheet.get(sh) || bySheet.set(sh, []).get(sh)).push(nf.path);
+    });
+    list = sheets.map((l) => ({ pg: l.pg, paths: bySheet.get(l.lid) || [] }));
+  } else {
+    // ältere Dateien ohne Blatt-Einträge: Strich-Datei k gehört zu Seite k
+    list = order.map((id, k) => ({ pg: id, paths: [] }));
+    noteFiles.forEach((nf, k) => { const e = list.length === 1 ? list[0] : list[k]; if (e) e.paths.push(nf.path); });
+  }
+  const ids = list.slice(0, maxPages);
   const out = [];
   let skipped = 0, lib = null, rastered = 0;
   const pdfCache = new Map(), attData = new Map(), tplCache = new Map(), imgCache = new Map();
@@ -556,7 +654,7 @@ async function readGoodnotes(file, maxPages) {
     return attData.get(id);
   };
   for (let n = 0; n < ids.length; n++) {
-    const pg = pages.get(ids[n]);
+    const pg = pages.get(ids[n].pg);
     toast(`Seite ${n + 1} von ${ids.length} …`);
     // Seitenformat übernehmen: Breite = Orbit-Seite, Höhe im selben Verhältnis
     const k = PAGE_W / pg.w, H = Math.round(pg.h * k * 10) / 10;
@@ -573,7 +671,7 @@ async function readGoodnotes(file, maxPages) {
           tplCache.set(key, tpl);
         }
         const tpl = tplCache.get(key);
-        if (tpl) page.tpl = tpl;
+        if (tpl) { if (tpl.length) page.tpl = tpl; }
         else {
           if (!lib) {
             try { lib = await pdfLib(); } catch { throw new Error('Für den PDF-Hintergrund braucht der Import beim ersten Mal Internet'); }
@@ -582,27 +680,31 @@ async function readGoodnotes(file, maxPages) {
           rastered++;
         }
       } else if (data && gnJpegInfo(data)) {
-        const im = await gnImage(data);
+        const im = await gnImage(data, true);
         page.bg = { data: im.data, w: im.w, h: im.h, ...full };
       }
     }
-    for (const path of byPage.get(pg.id) || []) {
+    for (const path of ids[n].paths) {
       const b = await get(path);
       if (!b) continue;
       for (const el of gnLayer(b)) {
         if (el.kind === 'unknown') { skipped++; continue; }
         if (el.kind === 'image') {
-          if (!imgCache.has(el.att)) {
-            const bytes = await att(el.att);
-            let im = null;
-            try { im = bytes ? await gnImage(bytes) : null; } catch { im = null; }
-            imgCache.set(el.att, im);
+          let im = null;
+          for (const id of el.atts) {
+            if (!imgCache.has(id)) {
+              const bytes = await att(id);
+              let r = null;
+              try { r = bytes ? await gnImage(bytes) : null; } catch { r = null; }
+              imgCache.set(id, r);
+            }
+            if ((im = imgCache.get(id))) break;
           }
-          const im = imgCache.get(el.att);
           if (!im) { skipped++; continue; }
-          page.strokes.push({ tool: 'image', x: el.x * k, y: el.y * k, w: el.w * k, h: el.h * k, data: im.data, pw: im.w, ph: im.h });
+          page.strokes.push({ tool: 'image', x: el.x * k, y: el.y * k, w: el.w * k, h: el.h * k, data: im.data, pw: im.w, ph: im.h, ...(im.jpg ? { jpg: im.jpg } : {}) });
           continue;
         }
+        if (el.kind === 'text') { page.strokes.push(gnTextToOrbit(el, k)); continue; }
         const w = el.width * k;
         const marker = el.alpha < 0.95 || (el.flag5 && el.width >= 6);
         for (const part of el.parts) {
@@ -619,7 +721,52 @@ async function readGoodnotes(file, maxPages) {
     }
     out.push(page);
   }
-  return { pages: out, total: order.length, title, skipped, rastered };
+  return { pages: out, total: list.length, title, skipped, rastered };
+}
+
+// Goodnotes-Textfeld → Orbit-Textfeld (Absätze mit fett/Farbe; Tabs → Leerzeichen bis zum
+// nächsten Tabstopp alle 28 pt wie auf dem iPad; Zeilenabstand wie in Goodnotes)
+function gnTextToOrbit(el, k) {
+  const sizes = new Map(), colors = new Map();
+  for (const r of el.runs) {
+    const n = r.t.replace(/\s/g, '').length;
+    sizes.set(r.fs, (sizes.get(r.fs) || 0) + n);
+    colors.set(r.c, (colors.get(r.c) || 0) + n);
+  }
+  const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const fs = Math.round(top(sizes) * el.sc * k * 100) / 100, color = top(colors);
+  const tabW = 28 * el.sc * k, spaceW = (st) => measure(' ', fontOf(st, fs)) || fs * 0.28;
+  const paras = [{ spans: [] }];
+  let cw = 0;
+  for (const r of el.runs) {
+    const st = { b: r.b || undefined };
+    const pieces = r.t.split('\n');
+    pieces.forEach((piece, i) => {
+      if (i > 0) { paras.push({ spans: [] }); cw = 0; }
+      let out = '';
+      for (const seg of piece.split(/(\t)/)) {
+        if (seg === '\t') {
+          const stop = (Math.floor(cw / tabW + 1e-6) + 1) * tabW;
+          const n = Math.max(1, Math.round((stop - cw) / spaceW(st)));
+          out += ' '.repeat(n);
+          cw += n * spaceW(st);
+        } else if (seg) { out += seg; cw += measure(seg, fontOf(st, fs)); }
+      }
+      if (out) {
+        const sp = { t: out };
+        if (r.b) sp.b = true;
+        if (r.c !== color) sp.c = r.c;
+        paras[paras.length - 1].spans.push(sp);
+      }
+    });
+  }
+  while (paras.length > 1 && !paras[paras.length - 1].spans.length) paras.pop();
+  paras.forEach((p) => { if (!p.spans.length) p.spans.push({ t: '' }); });
+  return {
+    tool: 'text', x: Math.round(el.x * k * 100) / 100, y: Math.round(el.y * k * 100) / 100,
+    w: Math.max(fs, Math.round((el.w * k * 1.04 + 2) * 100) / 100), size: fs, color, lh: GN_TEXT_LH,
+    text: paras.map((p) => p.spans.map((x) => x.t).join('')).join('\n'), paras
+  };
 }
 
 async function importGoodnotes(file, asNote) {
@@ -640,5 +787,5 @@ async function importGoodnotes(file, asNote) {
     if (isEmpty(note)) { note.paper = 'blank'; }
     insertPages(r.pages, title);
   }
-  toast(pagesMsg(r.pages.length, r.total) + (r.skipped ? ` · ${r.skipped} Elemente (z. B. Textfelder) nicht übernommen` : ''));
+  toast(pagesMsg(r.pages.length, r.total) + (r.skipped ? ` · ${r.skipped} unbekannte${r.skipped === 1 ? 's Element' : ' Elemente'} nicht übernommen` : ''));
 }
