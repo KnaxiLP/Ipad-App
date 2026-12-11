@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.33.0-beta', date: '2026-12-11', title: 'Unendliches Whiteboard',
+    neu: [
+      'Das Whiteboard wächst jetzt in alle Richtungen: Schreibst du in die Nähe eines Rands – rechts, unten, links oder oben – kommt dort von selbst Platz dazu',
+      'Nach links und oben rückt dabei der Inhalt mit, ohne dass die Ansicht springt; Rückgängig funktioniert weiter',
+      'Breites Whiteboard: seitlich scrollen oder rauszoomen für den Überblick; PDF-Export und Vorschau zeigen die ganze Fläche'
+    ]
+  },
+  {
     v: '11.32.0-beta', date: '2026-12-11', title: 'Querformat & Whiteboard',
     neu: [
       'Notizen im Querformat: Bibliothek → ＋ Neu → „▭ Notiz quer“; neue Seiten übernehmen das Format',

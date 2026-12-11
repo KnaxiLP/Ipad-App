@@ -1340,11 +1340,11 @@ async function kmJump(ref) {
   const pe = pageEls[Math.min(ref.page, pageEls.length - 1)];
   if (!pe) return;
   const box = pagesBox.getBoundingClientRect(), rr = pe.svg.getBoundingClientRect();
-  pagesBox.scrollTop += rr.top - box.top + (ref.y / PAGE_W) * rr.width - box.height / 3;
+  pagesBox.scrollTop += rr.top - box.top + (ref.y / pageWi(ref.page)) * rr.width - box.height / 3;
   // kurz markieren, wo die Stelle ist
   const m = document.createElement('div');
   m.className = 'km-spot';
-  m.style.left = (ref.x / PAGE_W) * 100 + '%';
+  m.style.left = (ref.x / pageWi(ref.page)) * 100 + '%';
   m.style.top = (ref.y / pageHi(Math.min(ref.page, pageEls.length - 1))) * 100 + '%';
   pe.wrap.append(m);
   setTimeout(() => m.remove(), 2600);
@@ -1369,7 +1369,8 @@ function kmPickUp(e) {
 }
 function kmPickAt(svg, cx, cy) {
   const r = svg.getBoundingClientRect();
-  kmPickDone(Number(svg.dataset.page), ((cx - r.left) / r.width) * PAGE_W, ((cy - r.top) / r.width) * PAGE_W);
+  const U = pageWi(Number(svg.dataset.page));
+  kmPickDone(Number(svg.dataset.page), ((cx - r.left) / r.width) * U, ((cy - r.top) / r.width) * U);
 }
 
 // ---- Handlung: Text im Kasten, Kästen in Kästen, Verlauf, Figurenmatrix ----

@@ -7,6 +7,9 @@ const PAGE_H = 1414;
 // PDF – so hoch wie die PDF-Seite (page.h).
 const pgH = (p) => (p && p.h) || PAGE_H;
 const pageHi = (i) => pgH(note && note.pages[i]);
+// Breite: normal PAGE_W; das Whiteboard kann breiter sein (page.w)
+const pgW = (p) => (p && p.w) || PAGE_W;
+const pageWi = (i) => pgW(note && note.pages[i]);
 // leere Seite im Format einer anderen (im Buch also nicht plötzlich A4)
 const blankPage = (ref) => ({ strokes: [], ...(ref && ref.h ? { h: ref.h } : {}), ...(ref && ref.tpl ? { tpl: ref.tpl } : {}) });
 const MAX_PAGES = 300;          // reicht für Bücher
@@ -743,24 +746,24 @@ function drawStroke(ctx, s) {
 // ---------- Papier ----------
 const GRID_STEP = 23.8; // ≈ 5 mm auf A4
 
-function paperLines(paper, H = H) {
+function paperLines(paper, H = H, W = PAGE_W) {
   // Liefert die Linien des Papiers als Liste [Farbe, Breite, Pfad-Befehle]
   const out = [];
   if (paper === 'lines') {
     const cmds = [];
-    for (let y = 130; y < H - 40; y += 42) cmds.push(['M', 0, y], ['L', PAGE_W, y]);
+    for (let y = 130; y < H - 40; y += 42) cmds.push(['M', 0, y], ['L', W, y]);
     out.push(['#c7d2fe', 1.2, cmds], ['#fca5a5', 1.2, [['M', 90, 0], ['L', 90, H]]]);
   } else if (paper === 'grid') {
     const cmds = [];
-    for (let x = GRID_STEP; x < PAGE_W; x += GRID_STEP) cmds.push(['M', x, 0], ['L', x, H]);
-    for (let y = GRID_STEP; y < H; y += GRID_STEP) cmds.push(['M', 0, y], ['L', PAGE_W, y]);
+    for (let x = GRID_STEP; x < W; x += GRID_STEP) cmds.push(['M', x, 0], ['L', x, H]);
+    for (let y = GRID_STEP; y < H; y += GRID_STEP) cmds.push(['M', 0, y], ['L', W, y]);
     out.push(['#dcdce1', 0.9, cmds]);
   }
   return out;
 }
 
-function forEachDot(fn, H = H) {
-  for (let x = 30; x < PAGE_W; x += 30) for (let y = 30; y < H; y += 30) fn(x, y);
+function forEachDot(fn, H = H, W = PAGE_W) {
+  for (let x = 30; x < W; x += 30) for (let y = 30; y < H; y += 30) fn(x, y);
 }
 
 // ---------- Vorlage einer Seite als Vektor (z. B. aus Goodnotes) ----------
@@ -825,21 +828,21 @@ function tplPdf(tpl) {
   return c;
 }
 
-function paperSvg(paper, H = H, tpl) {
+function paperSvg(paper, H = H, tpl, W = PAGE_W) {
   if (tplList(tpl)) return tplSvg(tpl, H);
-  let s = `<rect width="${PAGE_W}" height="${H}" fill="#fff"/>`;
-  paperLines(paper, H).forEach(([color, w, cmds]) => {
+  let s = `<rect width="${W}" height="${H}" fill="#fff"/>`;
+  paperLines(paper, H, W).forEach(([color, w, cmds]) => {
     s += `<path fill="none" stroke="${color}" stroke-width="${w}" d="${cmdsToSvg(cmds)}"/>`;
   });
-  if (paper === 'dots') s += `<rect width="${PAGE_W}" height="${H}" fill="url(#paper-dots)"/>`;
+  if (paper === 'dots') s += `<rect width="${W}" height="${H}" fill="url(#paper-dots)"/>`;
   return s;
 }
 
-function drawPaper(ctx, paper, H = H, tpl) {
+function drawPaper(ctx, paper, H = H, tpl, W = PAGE_W) {
   if (tplList(tpl)) return tplCanvas(ctx, tpl, H);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, PAGE_W, H);
-  paperLines(paper, H).forEach(([color, w, cmds]) => {
+  ctx.fillRect(0, 0, W, H);
+  paperLines(paper, H, W).forEach(([color, w, cmds]) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
     cmdsToCanvas(ctx, cmds);
@@ -847,13 +850,13 @@ function drawPaper(ctx, paper, H = H, tpl) {
   });
   if (paper === 'dots') {
     ctx.fillStyle = '#b4b4bb';
-    forEachDot((x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); }, H);
+    forEachDot((x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); }, H, W);
   }
 }
 
 function renderPageTo(ctx, page, scale) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  drawPaper(ctx, note.paper, pgH(page), page.tpl);
+  drawPaper(ctx, note.paper, pgH(page), page.tpl, pgW(page));
   if (page.bg) {
     bgUrl(page.bg);
     const img = bgImgs.get(page.bg);
@@ -886,9 +889,10 @@ function buildPages() {
   pageEls = note.pages.map((_, i) => {
     const wrap = document.createElement('div');
     wrap.className = 'page';
-    const H = pageHi(i);
-    if (H !== PAGE_H) wrap.style.aspectRatio = `${PAGE_W} / ${H}`;
-    const svg = svgEl('svg', { viewBox: `0 0 ${PAGE_W} ${H}`, class: 'page-live', 'data-page': i });
+    const H = pageHi(i), W = pageWi(i);
+    if (H !== PAGE_H || W !== PAGE_W) wrap.style.aspectRatio = `${W} / ${H}`;
+    if (W !== PAGE_W) wrap.style.width = (W / PAGE_W) * 100 + '%';      // breiter als eine Seite: seitlich scrollen
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'page-live', 'data-page': i });
     const paper = svgEl('g');
     const ink = svgEl('g', { class: 'ink' });    // Berührungen gehen durch die Striche aufs Blatt (Radieren löscht sie sonst unterm Finger weg)
     const notes = svgEl('g');                   // Side-Notes-Markierungen
@@ -977,7 +981,7 @@ function drawPage(i) {
   if (!pe) return;
   if (pe.far && note.pages.length > VIRT_MIN && !pageBusy(i)) { pe.unloaded = false; return unloadPage(i); }   // weit weg: erst beim Hinscrollen
   pe.unloaded = false;
-  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i), note.pages[i].tpl) + bgSvg(note.pages[i].bg);
+  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i), note.pages[i].tpl, pageWi(i)) + bgSvg(note.pages[i].bg);
   pe.ink.innerHTML = note.pages[i].strokes.map(strokeSvg).join('');
   pe.notes.innerHTML = snMarksSvg(i);
   clearTimeout(snColTimer);
@@ -1033,7 +1037,7 @@ function drawActiveStroke(predicted) {
   if (fastInk) {
     // vorhergesagte Punkte nur anzeigen, nicht speichern
     const st = predicted && predicted.length ? { ...s, pts: s.pts.concat(predicted) } : s;
-    const { ctx, dpr } = fastInk, r = active.rect, k = r.width / PAGE_W;
+    const { ctx, dpr } = fastInk, r = active.rect, k = r.width / pageWi(active.page);
     clearFastInk();
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (r.left - fastInk.left), dpr * (r.top - fastInk.top));
     drawStroke(ctx, st);
@@ -1270,7 +1274,7 @@ let HOLD_MS = store.get('holdMs', 450);
 { const old = { 400: 300, 550: 450, 800: 700 }[HOLD_MS]; if (old) { HOLD_MS = old; store.set('holdMs', old); } }   // frühere Stufen
 let shapeRecog = store.get('shapeRecog', true);
 // Wie weit der Stift beim Halten zittern/wandern darf: ≈ 10 Bildschirmpunkte, unabhängig vom Zoom
-const holdTol = () => 10 * PAGE_W / ((active && active.rect && active.rect.width) || PAGE_W);
+const holdTol = () => 10 * (active ? pageWi(active.page) : PAGE_W) / ((active && active.rect && active.rect.width) || PAGE_W);
 
 // Seit wann steht der Stift (innerhalb holdTol um die aktuelle Position) still?
 // Schaut rückwärts über die zuletzt gezeichneten Punkte – langsames Wegdriften und Zittern
@@ -1618,8 +1622,8 @@ function textTapDown(e, canvas) {
   if (e.pointerType === 'mouse' && !TEXT_TAP_TOOLS.has(window.noteTool)) return;
   // Finger zeichnet gerade (Einstellung „Mit dem Finger zeichnen“): nur bei Schreib-Werkzeugen, nicht beim Radierer/Lasso
   if (e.pointerType === 'touch' && fingerDraw && !TEXT_TAP_TOOLS.has(window.noteTool)) return;
-  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
+  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page), U = pageWi(i);
+  const x = ((e.clientX - r.left) / r.width) * U, y = ((e.clientY - r.top) / r.width) * U;
   // das Feld, dessen Rand am nächsten liegt (innen = 0) – auch knapp daneben getippt zählt
   const list = note.pages[i].strokes;
   let k = -1, best = Infinity;
@@ -1673,18 +1677,18 @@ function textDown(e, canvas) {
     try { canvas.setPointerCapture(e.pointerId); } catch {}
   }
   const i = Number(canvas.dataset.page);
-  const rect = canvas.getBoundingClientRect();
-  const x = ((e.clientX - rect.left) / rect.width) * PAGE_W;
-  const y = ((e.clientY - rect.top) / rect.width) * PAGE_W;
+  const rect = canvas.getBoundingClientRect(), U = pageWi(i);
+  const x = ((e.clientX - rect.left) / rect.width) * U;
+  const y = ((e.clientY - rect.top) / rect.width) * U;
   textAction = { id: e.pointerId, touch: e.pointerType === 'touch', page: i, rect, x0: x, y0: y, cx: e.clientX, cy: e.clientY, sx: e.clientX, sy: e.clientY,
     k: textAt(i, x, y), moved: false, noCreate: hadEditor, t0: performance.now(), st: pagesBox.scrollTop, sl: pagesBox.scrollLeft };
   textSkip = 0;
 }
 
 function textMove(e) {
-  const a = textAction;
-  const x = ((e.clientX - a.rect.left) / a.rect.width) * PAGE_W;
-  const y = ((e.clientY - a.rect.top) / a.rect.width) * PAGE_W;
+  const a = textAction, U = pageWi(a.page);
+  const x = ((e.clientX - a.rect.left) / a.rect.width) * U;
+  const y = ((e.clientY - a.rect.top) / a.rect.width) * U;
   if (!a.moved && Math.hypot(e.clientX - a.sx, e.clientY - a.sy) < (a.touch ? 14 : 8)) return;
   if (a.k < 0) {
     // Ziehen auf leerer Fläche = scrollen (auf dem iPad macht das der Browser selbst)
@@ -1707,7 +1711,7 @@ function textMove(e) {
   const t = a.orig, h = textHeight(t);
   strokes[a.k] = {
     ...t,
-    x: Math.max(0, Math.min(PAGE_W - t.w, t.x + x - a.x0)),
+    x: Math.max(0, Math.min(U - t.w, t.x + x - a.x0)),
     y: Math.max(0, Math.min(pageHi(a.page) - h, t.y + y - a.y0))
   };
   drawPage(a.page);
@@ -1760,8 +1764,8 @@ $('#pages').addEventListener('click', (e) => {
   // kommt wenigstens der click an – dann das Feld hier öffnen.
   const canvas = e.target.closest && e.target.closest('.page-live');
   if (!canvas) return;
-  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
+  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page), U = pageWi(i);
+  const x = ((e.clientX - r.left) / r.width) * U, y = ((e.clientY - r.top) / r.width) * U;
   if (window.noteTool === 'text') {
     if (textAction || performance.now() - textSkip < 700) return;
     return openEditor(i, textAt(i, x, y), x, y);
@@ -1880,8 +1884,9 @@ function openEditor(i, k, x, y) {
     drawPage(i);
   } else {
     const fs = textFs(size);
-    let w = Math.min(600, PAGE_W - x - 30);
-    if (w < 150) { x = PAGE_W - 180; w = 150; }
+    const PW = pageWi(i);
+    let w = Math.min(600, PW - x - 30);
+    if (w < 150) { x = PW - 180; w = 150; }
     t = { tool: 'text', x, y: Math.max(0, y - fs * 0.8), w, size: fs, color: PEN_COLORS[colorSel.pen], text: '' };
     if (store.get('textChem', false)) t.chem = true;          // Chemie-Modus wie beim letzten Feld
   }
@@ -1935,11 +1940,11 @@ function openEditor(i, k, x, y) {
 
 function styleEditor() {
   const { ed, handle, t } = editor;
-  const px = pageEls[editor.page].wrap.clientWidth / PAGE_W;
+  const PW = pageWi(editor.page), px = pageEls[editor.page].wrap.clientWidth / PW;
   Object.assign(ed.style, {
-    left: (t.x / PAGE_W) * 100 + '%',
+    left: (t.x / PW) * 100 + '%',
     top: (t.y / pageHi(editor.page)) * 100 + '%',
-    width: (t.w / PAGE_W) * 100 + '%',
+    width: (t.w / PW) * 100 + '%',
     fontSize: t.size * px + 'px',
     lineHeight: textLh(t),
     color: t.color,
@@ -1947,7 +1952,7 @@ function styleEditor() {
     background: t.bg || 'rgba(255, 255, 255, .85)',
     boxShadow: t.border ? `0 0 0 ${TEXT_PAD * px}px ${t.bg || '#fff'}, 0 0 0 ${(TEXT_PAD + 1.5) * px}px ${t.color}` : t.bg ? `0 0 0 ${TEXT_PAD * px}px ${t.bg}` : 'none'
   });
-  Object.assign(handle.style, { left: ((t.x + t.w) / PAGE_W) * 100 + '%', top: (t.y / pageHi(editor.page)) * 100 + '%' });
+  Object.assign(handle.style, { left: ((t.x + t.w) / PW) * 100 + '%', top: (t.y / pageHi(editor.page)) * 100 + '%' });
   textUiSoon();
 }
 
@@ -2011,12 +2016,12 @@ function moveDown(e) {
   const f = editor.frame;
   try { f.setPointerCapture(e.pointerId); } catch {}
   const rect = pageEls[editor.page].svg.getBoundingClientRect();
-  const k = PAGE_W / rect.width, x0 = e.clientX, y0 = e.clientY, tx = editor.t.x, ty = editor.t.y;
+  const PW = pageWi(editor.page), k = PW / rect.width, x0 = e.clientX, y0 = e.clientY, tx = editor.t.x, ty = editor.t.y;
   f.classList.add('moving');
   const move = (ev) => {
     if (!editor) return;
     barTouch = performance.now();
-    editor.t.x = clamp(tx + (ev.clientX - x0) * k, 0, PAGE_W - editor.t.w);
+    editor.t.x = clamp(tx + (ev.clientX - x0) * k, 0, PW - editor.t.w);
     editor.t.y = clamp(ty + (ev.clientY - y0) * k, 0, pageHi(editor.page) - 20);
     styleEditor();
   };
@@ -2128,8 +2133,8 @@ function widthDown(e) {
   try { h.setPointerCapture(e.pointerId); } catch {}
   const rect = pageEls[editor.page].svg.getBoundingClientRect();
   const move = (ev) => {
-    const x = ((ev.clientX - rect.left) / rect.width) * PAGE_W;
-    editor.t.w = clamp(x - editor.t.x, 60, PAGE_W - editor.t.x);
+    const PW = pageWi(editor.page), x = ((ev.clientX - rect.left) / rect.width) * PW;
+    editor.t.w = clamp(x - editor.t.x, 60, PW - editor.t.x);
     styleEditor();
   };
   const up = () => {
@@ -2366,9 +2371,10 @@ const avgTouch = () => {
 };
 
 function toPage(e) {
+  const U = pageWi(active.page);
   return [
-    ((e.clientX - active.rect.left) / active.rect.width) * PAGE_W,
-    ((e.clientY - active.rect.top) / active.rect.width) * PAGE_W,
+    ((e.clientX - active.rect.left) / active.rect.width) * U,
+    ((e.clientY - active.rect.top) / active.rect.width) * U,
     Math.round((e.pressure || 0.5) * 100) / 100
   ];
 }
@@ -2454,7 +2460,7 @@ function onDown(e) {
   if (sel && !(e.pointerType === 'touch' && penNear())) deselectImage();
   if (window.noteTool === 'select' && !active && !(e.pointerType === 'touch' && (penNear() || isPalm(e)))) {
     const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-    const k = itemAt(i, ((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.width) * PAGE_W);
+    const U = pageWi(i), k = itemAt(i, ((e.clientX - r.left) / r.width) * U, ((e.clientY - r.top) / r.width) * U);
     if (k >= 0) {
       selectImage(i, note.pages[i].strokes[k]);
       selDown(e);              // gleich weiterziehen können
@@ -3126,12 +3132,12 @@ const libKind = (n) => n.kind === 'kmap' ? (n.kmap && n.kmap.flavor === 'free' ?
 // Vorschau zeichnen: normale Notiz = erste Seite, sonst eine kleine Skizze des Inhalts
 function libDrawThumb(n, cv) {
   const W = cv.width, H = cv.height, ctx = cv.getContext('2d');
-  const s = W / PAGE_W;
+  const s = W / pgW(n.pages && n.pages[0]);
   if (!n.kind) {
     const page = n.pages[0] || { strokes: [] };
     ctx.save();
     ctx.setTransform(s, 0, 0, s, 0, 0);
-    drawPaper(ctx, n.paper, pgH(page), page.tpl);
+    drawPaper(ctx, n.paper, pgH(page), page.tpl, pgW(page));
     ctx.restore();
     const ink = () => { ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0); page.strokes.forEach((st) => drawStroke(ctx, st)); ctx.restore(); };
     if (page.bg && (page.bg.data || page.bg.ref)) {
@@ -3691,7 +3697,7 @@ $('#note-export').addEventListener('click', () => {
   if (snPdf !== 'off') pages = snExportPages(pages, false);
   const files = pages.map((page, i) => {
     const c = document.createElement('canvas');
-    c.width = PAGE_W * scale;
+    c.width = Math.round(pgW(page) * scale);
     c.height = Math.round(pgH(page) * scale);
     renderPageTo(c.getContext('2d'), page, scale);
     return dataUrlToFile(c.toDataURL('image/png'), `${base}${pages.length > 1 ? ' ' + (i + 1) : ''}.png`);
@@ -3794,12 +3800,12 @@ function buildPdf(pages, paper) {
     c += `q\n${S.toFixed(6)} 0 0 ${(-S).toFixed(6)} 0 ${H} cm\n1 J 1 j\n`;
     const tplOn = !page.bg && !!tplList(page.tpl);
     if (tplOn) c += tplPdf(page.tpl);
-    if (!page.bg && !page.plain && !tplOn) paperLines(paper, PH).forEach(([color, w, cmds]) => {
+    if (!page.bg && !page.plain && !tplOn) paperLines(paper, PH, pgW(page)).forEach(([color, w, cmds]) => {
       c += `${pdfColor(color)} RG ${w} w\n${cmdsToPdf(cmds)}S\n`;
     });
     if (paper === 'dots' && !page.bg && !page.plain && !tplOn) {
       c += `${pdfColor('#b4b4bb')} rg\n`;
-      forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); }, PH);
+      forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); }, PH, pgW(page));
       c += 'f\n';
     }
     page.strokes.forEach((s) => {
@@ -3872,7 +3878,7 @@ function buildPdf(pages, paper) {
     });
     const content = add(`<< /Length ${c.length} >>\nstream\n${c}endstream`);
     const res = xobjs.length ? ` /XObject << ${xobjs.join(' ')} >>` : '';
-    kids.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 595.28 ${H}] /Resources << /ExtGState << /GS1 ${gs} 0 R >> /Font << ${fontRes} >>${res} >> /Contents ${content} 0 R >>`));
+    kids.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${num(pgW(page) * S)} ${H}] /Resources << /ExtGState << /GS1 ${gs} 0 R >> /Font << ${fontRes} >>${res} >> /Contents ${content} 0 R >>`));
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
@@ -4152,7 +4158,8 @@ function viewCenter() {
     if (d < bestD) { bestD = d; best = i; }
   });
   const b = pageEls[best].svg.getBoundingClientRect();
-  return { page: best, x: clamp(((cx - b.left) / b.width) * PAGE_W, 0, PAGE_W), y: clamp(((cy - b.top) / b.width) * PAGE_W, 0, pageHi(best)) };
+  const U = pageWi(best);
+  return { page: best, x: clamp(((cx - b.left) / b.width) * U, 0, U), y: clamp(((cy - b.top) / b.width) * U, 0, pageHi(best)) };
 }
 
 async function insertImageElement(file, at) {
@@ -4166,7 +4173,7 @@ async function insertImageElement(file, at) {
   if (h > 600) { h = 600; w = (h * c.width) / c.height; }
   const s = {
     tool: 'image',
-    x: clamp(pos.x - w / 2, 0, PAGE_W - w),
+    x: clamp(pos.x - w / 2, 0, pageWi(pos.page) - w),
     y: clamp(pos.y - h / 2, 0, Math.max(0, pageHi(pos.page) - h)),
     w, h, data, pw: c.width, ph: c.height
   };
@@ -4271,9 +4278,9 @@ function placeSelection() {
   const { items, box } = sel;
   const b = selBounds(items);
   Object.assign(box.style, {
-    left: (b.x / PAGE_W) * 100 + '%',
+    left: (b.x / pageWi(sel.page)) * 100 + '%',
     top: (b.y / pageHi(sel.page)) * 100 + '%',
-    width: (b.w / PAGE_W) * 100 + '%',
+    width: (b.w / pageWi(sel.page)) * 100 + '%',
     height: (b.h / pageHi(sel.page)) * 100 + '%'
   });
   box.classList.toggle('menu-below', b.y < 70);
@@ -4330,8 +4337,8 @@ function selDown(e) {
     id: e.pointerId,
     handle: (e.target.dataset && e.target.dataset.h) || null,
     rect,
-    x0: ((e.clientX - rect.left) / rect.width) * PAGE_W,
-    y0: ((e.clientY - rect.top) / rect.width) * PAGE_W,
+    x0: ((e.clientX - rect.left) / rect.width) * pageWi(sel.page),
+    y0: ((e.clientY - rect.top) / rect.width) * pageWi(sel.page),
     orig: sel.items.slice(),
     idx: sel.items.map((s) => list.indexOf(s)),
     b: selBounds(sel.items),
@@ -4345,14 +4352,15 @@ function selMove(e) {
   if (!d || e.pointerId !== d.id) return;
   e.preventDefault();
   e.stopPropagation();
-  const x = ((e.clientX - d.rect.left) / d.rect.width) * PAGE_W;
-  const y = ((e.clientY - d.rect.top) / d.rect.width) * PAGE_W;
+  const U = pageWi(sel.page);
+  const x = ((e.clientX - d.rect.left) / d.rect.width) * U;
+  const y = ((e.clientY - d.rect.top) / d.rect.width) * U;
   if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 2) return;
   d.moved = true;
   const B = d.b;
   let k = 1, nx, ny;
   if (!d.handle) {
-    nx = clamp(B.x + x - d.x0, -B.w * 0.8, PAGE_W - B.w * 0.2);
+    nx = clamp(B.x + x - d.x0, -B.w * 0.8, U - B.w * 0.2);
     ny = clamp(B.y + y - d.y0, -B.h * 0.8, pageHi(sel.page) - B.h * 0.2);
     if (sel.coord) {
       nx = B.x + snapGrid(nx - B.x);
@@ -4364,7 +4372,7 @@ function selMove(e) {
     const east = d.handle.includes('e'), south = d.handle.includes('s');
     const ax = east ? B.x : B.x + B.w, ay = south ? B.y : B.y + B.h;
     const ratio = B.h / B.w;
-    const w = clamp(Math.max(Math.abs(x - ax), Math.abs(y - ay) / ratio), 20, 3 * PAGE_W);
+    const w = clamp(Math.max(Math.abs(x - ax), Math.abs(y - ay) / ratio), 20, 3 * U);
     k = w / B.w;
     nx = east ? ax : ax - w;
     ny = south ? ay : ay - B.h * k;
@@ -4394,7 +4402,8 @@ function selUp(e) {
 let lasso = null;     // { id, page, rect, pts: [x, y, …] }
 
 function lassoPoint(e) {
-  return [((e.clientX - lasso.rect.left) / lasso.rect.width) * PAGE_W, ((e.clientY - lasso.rect.top) / lasso.rect.width) * PAGE_W];
+  const U = pageWi(lasso.page);
+  return [((e.clientX - lasso.rect.left) / lasso.rect.width) * U, ((e.clientY - lasso.rect.top) / lasso.rect.width) * U];
 }
 
 function lassoDown(e, canvas) {
@@ -4536,7 +4545,8 @@ document.addEventListener('drop', async (e) => {
   const canvas = el && el.closest && (el.closest('.page-live') || (el.closest('.page') && el.closest('.page').querySelector('.page-live')));
   if (canvas) {
     const r = canvas.getBoundingClientRect();
-    at = { page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.width) * PAGE_W };
+    const pi = Number(canvas.dataset.page), U = pageWi(pi);
+    at = { page: pi, x: ((e.clientX - r.left) / r.width) * U, y: ((e.clientY - r.top) / r.width) * U };
   }
   let n = 0;
   for (const f of files) {
@@ -4702,15 +4712,16 @@ let coordAction = null;
 const coordOpt = store.get('coordOpt', { quad: 4, unit: 2 });
 const snapGrid = (v) => Math.round(v / GRID_STEP) * GRID_STEP;
 
-function coordPoint(e, rect) {
-  return [snapGrid(((e.clientX - rect.left) / rect.width) * PAGE_W), snapGrid(((e.clientY - rect.top) / rect.width) * PAGE_W)];
+function coordPoint(e, rect, i) {
+  const U = pageWi(i);
+  return [snapGrid(((e.clientX - rect.left) / rect.width) * U), snapGrid(((e.clientY - rect.top) / rect.width) * U)];
 }
 
 function coordDown(e, canvas) {
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   const rect = canvas.getBoundingClientRect();
-  const [x, y] = coordPoint(e, rect);
+  const [x, y] = coordPoint(e, rect, Number(canvas.dataset.page));
   coordAction = { id: e.pointerId, page: Number(canvas.dataset.page), rect, x0: x, y0: y, x1: x, y1: y };
   const live = pageEls[coordAction.page].live;
   for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'style']) live.removeAttribute(a);
@@ -4723,7 +4734,7 @@ function coordDown(e, canvas) {
 function coordMove(e) {
   e.preventDefault();
   const c = coordAction;
-  [c.x1, c.y1] = coordPoint(e, c.rect);
+  [c.x1, c.y1] = coordPoint(e, c.rect, c.page);
   pageEls[c.page].live.setAttribute('d', `M${num(c.x0)} ${num(c.y0)}H${num(c.x1)}V${num(c.y1)}H${num(c.x0)}Z`);
 }
 
@@ -4742,7 +4753,7 @@ function coordUp(e) {
   }
   // auf der Seite halten (an den Kästchen ausgerichtet)
   const fit = (a, b, max) => { const s = Math.max(0, -a) - Math.max(0, b - max); return [a + s, b + s]; };
-  [r.x0, r.x1] = fit(r.x0, r.x1, snapGrid(PAGE_W - 10));
+  [r.x0, r.x1] = fit(r.x0, r.x1, snapGrid(pageWi(c.page) - 10));
   [r.y0, r.y1] = fit(r.y0, r.y1, snapGrid(pageHi(c.page) - 10));
   placeCoord(c.page, r, null);
 }
@@ -5057,7 +5068,8 @@ function mathAt(i, x, y) {
 function mathDown(e, canvas) {
   if (e.pointerType !== 'touch') e.preventDefault();
   const r = canvas.getBoundingClientRect();
-  mathTap = { id: e.pointerId, page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.width) * PAGE_W, sx: e.clientX, sy: e.clientY, st: pagesBox.scrollTop };
+  const U = pageWi(Number(canvas.dataset.page));
+  mathTap = { id: e.pointerId, page: Number(canvas.dataset.page), x: ((e.clientX - r.left) / r.width) * U, y: ((e.clientY - r.top) / r.width) * U, sx: e.clientX, sy: e.clientY, st: pagesBox.scrollTop };
 }
 
 function mathUp(e) {
@@ -5132,7 +5144,7 @@ $('#math-ok').addEventListener('click', () => {
     if (!src) return;
     const sz = Math.round(textFs(size) * 1.15);
     const m = mathBox(parseMath(src), sz);
-    pg.strokes.push({ tool: 'math', x: clamp(x, 0, PAGE_W - m.w), y: clamp(y - m.a, 0, pgH(pg) - m.a - m.d), size: sz, color: PEN_COLORS[colorSel.pen], src });
+    pg.strokes.push({ tool: 'math', x: clamp(x, 0, pgW(pg) - m.w), y: clamp(y - m.a, 0, pgH(pg) - m.a - m.d), size: sz, color: PEN_COLORS[colorSel.pen], src });
   }
   pushHistory([{ page, before, after: pg.strokes.slice() }]);
   drawPage(page);
@@ -5194,9 +5206,9 @@ const snBounds = (page, n) => snABounds(page, snAnchors(n)[0]);
 
 // Nummer-Marke an einer Stelle: rechts oben (bei Unterstreichung am Ende der Linie)
 function snBadgeAt(page, a) {
-  if (a.type === 'line') { const r = a.x1 >= a.x0; return [clamp((r ? a.x1 : a.x0) + 13, 12, PAGE_W - 12), clamp((r ? a.y1 : a.y0) + 5, 12, pgH(page) - 12)]; }
+  if (a.type === 'line') { const r = a.x1 >= a.x0; return [clamp((r ? a.x1 : a.x0) + 13, 12, pgW(page) - 12), clamp((r ? a.y1 : a.y0) + 5, 12, pgH(page) - 12)]; }
   const b = snABounds(page, a);
-  return [clamp(b[2] + 2, 12, PAGE_W - 12), clamp(b[1] - 2, 12, pgH(page) - 12)];
+  return [clamp(b[2] + 2, 12, pgW(page) - 12), clamp(b[1] - 2, 12, pgH(page) - 12)];
 }
 const snBadgePos = (page, n) => snBadgeAt(page, snAnchors(n)[0]);
 
@@ -5302,7 +5314,7 @@ function snTapDown(e, canvas) {
   snTap = null;
   if (snAllHidden || window.noteTool === 'eraser') return;
   const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const id = snHitAt(i, ((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.width) * PAGE_W);
+  const id = snHitAt(i, ((e.clientX - r.left) / r.width) * pageWi(i), ((e.clientY - r.top) / r.width) * pageWi(i));
   if (id) snTap = { pid: e.pointerId, page: i, id, x: e.clientX, y: e.clientY, t: performance.now() };
 }
 function snTapMove(e) {
@@ -5338,10 +5350,10 @@ function snShowBubble(i, id) {
   pop.innerHTML = snContentHtml(n) + (snHasContent(n)
     ? '<div class="sn-pop-actions"><button type="button" data-a="edit">Bearbeiten</button></div>'
     : '<div class="sn-pop-actions"><button type="button" data-a="del">Entfernen</button><button type="button" data-a="edit">Notiz schreiben</button></div>');
-  const cx = (b[0] + b[2]) / 2 / PAGE_W;
+  const PW = pgW(page), cx = (b[0] + b[2]) / 2 / PW;
   pop.style.top = ((a.type === 'line' ? Math.max(a.y0, a.y1) + 8 : b[3] + 4) / pgH(page)) * 100 + '%';
-  if (cx > 0.6) pop.style.right = Math.max(0, (1 - b[2] / PAGE_W) * 100 - 2) + '%';
-  else pop.style.left = Math.max(1, (b[0] / PAGE_W) * 100 - 2) + '%';
+  if (cx > 0.6) pop.style.right = Math.max(0, (1 - b[2] / PW) * 100 - 2) + '%';
+  else pop.style.left = Math.max(1, (b[0] / PW) * 100 - 2) + '%';
   pageEls[i].wrap.append(pop);
   pop.addEventListener('pointerdown', (e) => e.stopPropagation());
   pop.querySelector('[data-a="edit"]').addEventListener('click', () => { snClosePop(); openSnPanel(i, id, true); });
@@ -5417,8 +5429,8 @@ function snClosePop() {
 function snDown(e, canvas) {
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch {}
-  const r = canvas.getBoundingClientRect();
-  const p = [((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.width) * PAGE_W];
+  const r = canvas.getBoundingClientRect(), U = pageWi(Number(canvas.dataset.page));
+  const p = [((e.clientX - r.left) / r.width) * U, ((e.clientY - r.top) / r.width) * U];
   snAction = { id: e.pointerId, page: Number(canvas.dataset.page), rect: r, x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
   const live = pageEls[snAction.page].live;
   for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'style', 'stroke-dasharray']) live.removeAttribute(a);
@@ -5434,8 +5446,8 @@ function snShape(a) {
 function snMove(e) {
   e.preventDefault();
   const a = snAction;
-  a.x1 = ((e.clientX - a.rect.left) / a.rect.width) * PAGE_W;
-  a.y1 = ((e.clientY - a.rect.top) / a.rect.width) * PAGE_W;
+  a.x1 = ((e.clientX - a.rect.left) / a.rect.width) * pageWi(a.page);
+  a.y1 = ((e.clientY - a.rect.top) / a.rect.width) * pageWi(a.page);
   const live = pageEls[a.page].live;
   if (snShape(a) === 'line') {
     live.setAttribute('stroke-width', '3.2');
@@ -5637,7 +5649,7 @@ function openSnPanel(page, id, fresh, session) {
   const b = snBounds(note.pages[page], n), pe = pageEls[page];
   if (pe) {
     const r = pe.svg.getBoundingClientRect(), box = pagesBox.getBoundingClientRect();
-    const y = r.top + (b[1] / PAGE_W) * r.width;
+    const y = r.top + (b[1] / pageWi(page)) * r.width;
     const bottomFree = p.classList.contains('sheet') ? box.bottom - p.offsetHeight : box.bottom;
     if (y < box.top + 20 || y > bottomFree - 60) pagesBox.scrollBy({ top: y - box.top - 120, behavior: 'smooth' });
   }
@@ -6122,7 +6134,7 @@ const poCanvas = document.createElement('canvas');
 let poObs = null;
 async function poThumb(img, page) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const W = Math.round(THUMB_W * dpr), H = Math.round((THUMB_W * pgH(page) / PAGE_W) * dpr), k = W / PAGE_W;
+  const W = Math.round(THUMB_W * dpr), H = Math.round((THUMB_W * pgH(page) / pgW(page)) * dpr), k = W / pgW(page);
   let bgImg = null;
   if (page.bg && page.bg.data) {
     const u = URL.createObjectURL(new Blob([page.bg.data], { type: 'image/jpeg' }));
@@ -6132,7 +6144,7 @@ async function poThumb(img, page) {
   poCanvas.width = W; poCanvas.height = H;
   const ctx = poCanvas.getContext('2d');
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawPaper(ctx, note.paper, pgH(page), page.tpl);
+  drawPaper(ctx, note.paper, pgH(page), page.tpl, pgW(page));
   if (bgImg) ctx.drawImage(bgImg, page.bg.x, page.bg.y, page.bg.width, page.bg.height);
   page.strokes.forEach((st) => drawStroke(ctx, st));
   img.src = poCanvas.toDataURL('image/jpeg', 0.8);
@@ -6157,7 +6169,7 @@ function renderPageOverview() {
     const c = document.createElement('img');
     c.className = 'po-thumb';
     c.alt = '';
-    c.style.aspectRatio = `${PAGE_W} / ${pgH(page)}`;
+    c.style.aspectRatio = `${pgW(page)} / ${pgH(page)}`;
     c.dataset.i = i;
     if (poObs) poObs.observe(c); else poThumb(c, page);
     const bar = document.createElement('div');
@@ -6551,8 +6563,8 @@ let graphDrag = null;
 let graphTable = false;
 
 function graphDown(e, canvas) {
-  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
-  const x = ((e.clientX - r.left) / r.width) * PAGE_W, y = ((e.clientY - r.top) / r.width) * PAGE_W;
+  const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page), U = pageWi(i);
+  const x = ((e.clientX - r.left) / r.width) * U, y = ((e.clientY - r.top) / r.width) * U;
   // Punkt der offenen Kurve anfassen → ziehen (Stift/Maus; mit dem Finger auch am Surface)
   if (graphDraft && graphDraft.page === i && (e.pointerType !== 'touch' || !IS_IOS)) {
     const cs = csOf(note.pages[i], graphDraft.cs);
@@ -6574,7 +6586,7 @@ function graphMove(e) {
   if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 5) return;
   g.moved = true;
   const cs = csOf(note.pages[d.page], d.cs);
-  const x = ((e.clientX - g.rect.left) / g.rect.width) * PAGE_W, y = ((e.clientY - g.rect.top) / g.rect.width) * PAGE_W;
+  const U = pageWi(d.page), x = ((e.clientX - g.rect.left) / g.rect.width) * U, y = ((e.clientY - g.rect.top) / g.rect.width) * U;
   const sx = cs.ox + Math.round((x - cs.ox) / GRID_STEP) * GRID_STEP, sy = cs.oy + Math.round((y - cs.oy) / GRID_STEP) * GRID_STEP;
   const [ux, uy] = csToUnit(cs, sx, sy).map((v) => Math.round(v * 1000) / 1000);
   if (d.pts.some(([px], k) => k !== g.j && Math.abs(px - ux) < 1e-6)) return;   // ein y je x
@@ -6687,7 +6699,7 @@ function graphRender() {
   // oben oder unten – je nachdem, wo die Leiste weniger vom Koordinatensystem verdeckt (Tabelle: oben wegen der Tastatur)
   bar.hidden = false;
   const box = pagesBox.getBoundingClientRect(), cv = pageEls[d.page].svg.getBoundingClientRect(), h = bar.offsetHeight;
-  const csTop = cv.top + (cs.y0 / PAGE_W) * cv.width, csBot = cv.top + (cs.y1 / PAGE_W) * cv.width;
+  const csTop = cv.top + (cs.y0 / pageWi(d.page)) * cv.width, csBot = cv.top + (cs.y1 / pageWi(d.page)) * cv.width;
   const cover = (t) => Math.max(0, Math.min(t + h, csBot) - Math.max(t, csTop));
   const top = box.top + 8, bottom = Math.min(box.bottom, innerHeight) - h - 8;
   bar.style.top = (graphTable || cover(top) <= cover(bottom) ? top : bottom) + 'px';

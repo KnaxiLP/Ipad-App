@@ -122,7 +122,7 @@ async function hwToText(page, items) {
   const color = [...colors.entries()].sort((a, c) => c[1] - a[1])[0][0];
   const size = Math.max(14, Math.min(60, b.h / lines / 1.25));
   const w = Math.max(b.w * 1.1, measure(text.split('\n').reduce((a, l) => (l.length > a.length ? l : a), ''), fontOf({}, size)) + 10);
-  const t = { tool: 'text', x: b.x, y: b.y, w: Math.min(PAGE_W - b.x - 10, w), size, color, text };
+  const t = { tool: 'text', x: b.x, y: b.y, w: Math.min(pageWi(page) - b.x - 10, w), size, color, text };
   changeSelection((pg) => { pg.strokes = pg.strokes.filter((s) => !ink.includes(s)); pg.strokes.push(t); return [t]; });
 }
 

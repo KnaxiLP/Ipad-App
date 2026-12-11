@@ -363,7 +363,7 @@ function slShowNote(n, gen) {
     img.className = 'sl-page';
     img.alt = `Seite ${i + 1}`;
     img.dataset.i = i;
-    img.style.aspectRatio = `${PAGE_W} / ${pgH(pg)}`;
+    img.style.aspectRatio = `${pgW(pg)} / ${pgH(pg)}`;
     box.append(img);
     if (sl.obs) sl.obs.observe(img); else slPageImg(img, n, pg, gen);
   });
@@ -381,7 +381,7 @@ const slLoadImg = (bytes) => new Promise((res) => {
 });
 async function slPageImg(img, n, page, gen) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const W = Math.round(Math.min(1400, slMaxW() * dpr)), k = W / PAGE_W, H = Math.round(pgH(page) * k);
+  const W = Math.round(Math.min(1400, slMaxW() * dpr)), k = W / pgW(page), H = Math.round(pgH(page) * k);
   let bg = null;
   if (page.bg) bg = await slLoadImg(page.bg.data || (page.bg.ref ? await noteDb.blob(page.bg.ref).catch(() => null) : null));
   const pics = new Map();
@@ -395,7 +395,7 @@ async function slPageImg(img, n, page, gen) {
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawPaper(ctx, n.paper, pgH(page), page.tpl);
+  drawPaper(ctx, n.paper, pgH(page), page.tpl, pgW(page));
   if (bg) ctx.drawImage(bg, page.bg.x, page.bg.y, page.bg.width, page.bg.height);
   for (const s of page.strokes) {
     if (s.tool !== 'image') { drawStroke(ctx, s); continue; }

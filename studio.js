@@ -78,7 +78,7 @@ const stF = () => ST_FORMATS[proj.format] || ST_FORMATS[169];
 // ---------- Geometrie ----------
 function stWorld(sl) {
   const F = stF();
-  if (sl && sl.kind === 'note' && sl.page) return { w: PAGE_W, h: pgH(sl.page) };
+  if (sl && sl.kind === 'note' && sl.page) return { w: pgW(sl.page), h: pgH(sl.page) };
   return { w: F.sw, h: F.sh };
 }
 function stFit(sl) { return stF().W / stWorld(sl).w; }
@@ -130,7 +130,7 @@ function stBaseCanvas(sl, onReady) {
   let waiting = false;
   if (sl.kind === 'note' && sl.page) {
     const page = sl.page;
-    drawPaper(ctx, sl.paper || 'blank', pgH(page), page.tpl);
+    drawPaper(ctx, sl.paper || 'blank', pgH(page), page.tpl, pgW(page));
     if (page.bg && page.bg.data) {
       bgUrl(page.bg);
       const img = bgImgs.get(page.bg);
@@ -605,7 +605,7 @@ async function stPickNote() {
       if (note && note.id === n.id) n = note; else await noteDb.hydrate(n).catch(() => {});
       const pages = dlg.querySelector('#stn-all').checked ? n.pages.map((_, i) => i) : [+ps.value];
       for (const i of pages.slice(0, 60)) {
-        const page = structuredClone({ strokes: n.pages[i].strokes, h: n.pages[i].h, tpl: n.pages[i].tpl, bg: n.pages[i].bg });
+        const page = structuredClone({ strokes: n.pages[i].strokes, h: n.pages[i].h, w: n.pages[i].w, tpl: n.pages[i].tpl, bg: n.pages[i].bg });
         proj.slides.push({ id: stUid(), kind: 'note', page, paper: n.paper, noteTitle: `${n.title || 'Notiz'} · S. ${i + 1}`, notes: '', ink: [] });
       }
       stPersist(); stRenderSetup();

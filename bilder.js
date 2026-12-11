@@ -20,8 +20,8 @@ function cropStart(i, s) {
     ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<i data-c="${h}"></i>`).join('') + '</div>';
   el.querySelectorAll('.crop-dim, .crop-img').forEach((d) => { d.style.backgroundImage = `url("${url}")`; });
   Object.assign(el.style, {
-    left: (full.x / PAGE_W) * 100 + '%', top: (full.y / pageHi(i)) * 100 + '%',
-    width: (full.w / PAGE_W) * 100 + '%', height: (full.h / pageHi(i)) * 100 + '%'
+    left: (full.x / pageWi(i)) * 100 + '%', top: (full.y / pageHi(i)) * 100 + '%',
+    width: (full.w / pageWi(i)) * 100 + '%', height: (full.h / pageHi(i)) * 100 + '%'
   });
   pageEls[i].wrap.append(el);
   const bar = document.createElement('div');
