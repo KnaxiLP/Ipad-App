@@ -72,7 +72,7 @@ except ImportError:
 
 # Datei-Eingang (inbox.py) – Dateien aus dem iPad-Teilen-Menü per Kurzbefehl
 try:
-    from inbox import Inbox, InboxError
+    from inbox import Inbox, InboxError, FileOut
     INBOX = Inbox(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'inbox'))
 except ImportError:
     INBOX = None
@@ -222,6 +222,55 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def reply_file(self, status, f):
+        # große Dateien stückweise schicken, nicht erst komplett in den Speicher laden
+        self.send_response(status)
+        self.cors()
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(f.size))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        with open(f.path, 'rb') as fh:
+            shutil.copyfileobj(fh, self.wfile, 1024 * 1024)
+
+    def read_to(self, out, limit):
+        # Body stückweise in eine Datei schreiben (Content-Length oder chunked) – gibt die Länge zurück
+        n = self.raw_len()
+        if n is not None:
+            if n > limit:
+                raise ApiError(413, 'Zu groß')
+            left = n
+            while left > 0:
+                chunk = self.rfile.read(min(1024 * 1024, left))
+                if not chunk:
+                    break
+                out.write(chunk)
+                left -= len(chunk)
+            return n - left
+        if 'chunked' not in (self.headers.get('Transfer-Encoding') or '').lower():
+            return 0
+        total = 0
+        while True:
+            line = self.rfile.readline(100)
+            try:
+                size = int(line.split(b';')[0].strip(), 16)
+            except ValueError:
+                raise ApiError(400, 'Ungültige Übertragung')
+            if size == 0:
+                self.rfile.readline(100)
+                return total
+            if total + size > limit:
+                raise ApiError(413, 'Zu groß')
+            left = size
+            while left > 0:
+                chunk = self.rfile.read(min(1024 * 1024, left))
+                if not chunk:
+                    raise ApiError(400, 'Übertragung abgebrochen')
+                out.write(chunk)
+                left -= len(chunk)
+            total += size
+            self.rfile.readline(100)
+
     def raw_len(self):
         try:
             return int(self.headers['Content-Length']) if self.headers.get('Content-Length') else None
@@ -295,10 +344,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not INBOX:
                     raise ApiError(501, 'Der Datei-Eingang ist auf diesem Server nicht eingerichtet (inbox.py fehlt)')
                 try:
-                    status, out = INBOX.route(method, parts[2:], parse_qs(url.query), self.raw_len(), self.read_raw, self.client_ip())
+                    status, out = INBOX.route(method, parts[2:], parse_qs(url.query), self.raw_len(), self.read_to, self.client_ip())
                 except InboxError as e:
                     raise ApiError(e.status, e.msg)
-                return self.reply_bytes(status, out) if isinstance(out, bytes) else self.reply(status, out)
+                return self.reply_file(status, out) if isinstance(out, FileOut) else self.reply(status, out)
             if len(parts) >= 2 and parts[1] == 'live':
                 return self.live_route(method, parts[2:], parse_qs(url.query))
             if parts[1:3] == ['account', 'member']:

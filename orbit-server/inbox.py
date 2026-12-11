@@ -71,6 +71,7 @@ class Inbox:
         self.lock = threading.Lock()
         self.puts = {}          # IP -> [Zeitpunkte]
         self.last_clean = 0
+        self.total = self._size(root)   # belegter Platz – wird mitgezählt, beim Aufräumen neu ermittelt
 
     # ---------- Hilfen ----------
     def _dir(self, key):
@@ -110,6 +111,9 @@ class Inbox:
         if not force and now - self.last_clean < 600:
             return
         self.last_clean = now
+        # Upload-Bremse: IPs ohne Upload in der letzten Stunde vergessen, sonst wächst die Liste ewig
+        for ip in [ip for ip, v in self.puts.items() if not v or v[-1] < now - 3600]:
+            del self.puts[ip]
         limit = now - LIMITS['keep_s']
         for h in os.listdir(self.root):
             d = os.path.join(self.root, h)
@@ -123,13 +127,17 @@ class Inbox:
                     os.rmdir(d)
             except OSError:
                 pass
+        self.total = self._size(self.root)
 
     def _remove(self, d, fid):
         if not FID.match(fid or ''):
             return
         for ext in ('.bin', '.json'):
+            path = os.path.join(d, fid + ext)
             try:
-                os.remove(os.path.join(d, fid + ext))
+                n = os.path.getsize(path)
+                os.remove(path)
+                self.total = max(0, self.total - n)
             except OSError:
                 pass
 
@@ -147,11 +155,10 @@ class Inbox:
             d, fid = self._dir(q('k')), q('id')
             if not FID.match(fid):
                 raise InboxError(400, 'id ungültig')
-            try:
-                with open(os.path.join(d, fid + '.bin'), 'rb') as fh:
-                    return 200, fh.read()
-            except OSError:
+            path = os.path.join(d, fid + '.bin')
+            if not os.path.isfile(path):
                 raise InboxError(404, 'Datei nicht (mehr) da')
+            return 200, FileOut(path)
         if parts == ['del'] and method in ('DELETE', 'POST'):
             d = self._dir(q('k'))
             with self.lock:
@@ -162,7 +169,8 @@ class Inbox:
             return 200, {'ok': True}
         raise InboxError(404, 'Nicht gefunden')
 
-    def put(self, key, name, raw_len, read_raw, ip):
+    def put(self, key, name, raw_len, read_to, ip):
+        """read_to(fileobj, limit) kopiert den Anfrage-Body stückweise in fileobj und gibt die Länge zurück."""
         d = self._dir(key)
         now = time.time()
         with self.lock:
@@ -171,33 +179,57 @@ class Inbox:
                 raise InboxError(429, 'Zu viele Dateien in kurzer Zeit – bitte später nochmal')
             hits.append(now)
             self.puts[ip] = hits
-        if raw_len is not None and raw_len > LIMITS['file']:
-            raise InboxError(413, 'Datei zu groß (höchstens 150 MB)')
-        data = read_raw(LIMITS['file'])
-        if not data:
-            raise InboxError(400, 'Keine Datei angekommen – im Kurzbefehl bei „Anfragetext“ „Datei“ und die Kurzbefehleingabe wählen')
-        with self.lock:
             files = self._files(d)
             if len(files) >= LIMITS['per_key_files']:
                 raise InboxError(507, 'Der Eingang ist voll – erst Orbit öffnen und die Dateien abholen')
-            if sum(m.get('size', 0) for m in files) + len(data) > LIMITS['per_key_bytes']:
-                raise InboxError(507, 'Der Eingang ist voll – erst Orbit öffnen und die Dateien abholen')
-            if self._size(self.root) + len(data) > LIMITS['total_bytes']:
-                raise InboxError(507, 'Der Server-Eingang ist gerade voll')
-            if shutil.disk_usage(self.root).free - len(data) < LIMITS['min_free']:
-                raise InboxError(507, 'Auf dem Server ist zu wenig Platz')
-            os.makedirs(d, mode=0o700, exist_ok=True)
-            fid = secrets.token_urlsafe(12)
-            ctype, ext = sniff(data, name)
-            clean_name = re.sub(r'[\x00-\x1f/\\]', '', (name or '').strip())[:120]
-            if not clean_name:
-                clean_name = time.strftime('Geteilt %d.%m. %H:%M') + ext
-            elif ext and '.' not in clean_name[-6:]:
-                clean_name += ext
-            with open(os.path.join(d, fid + '.bin'), 'wb') as fh:
-                fh.write(data)
-            meta = {'id': fid, 'name': clean_name, 'size': len(data), 'type': ctype, 'at': int(now * 1000)}
-            with open(os.path.join(d, fid + '.json'), 'w', encoding='utf-8') as fh:
-                json.dump(meta, fh, ensure_ascii=False)
+        if raw_len is not None and raw_len > LIMITS['file']:
+            raise InboxError(413, 'Datei zu groß (höchstens 150 MB)')
+        if raw_len is not None:
+            self._room(d, files, raw_len)
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        fid = secrets.token_urlsafe(12)
+        path = os.path.join(d, fid + '.bin')
+        tmp = path + '.part'
+        try:
+            with open(tmp, 'wb') as fh:
+                size = read_to(fh, LIMITS['file'])
+            if not size:
+                raise InboxError(400, 'Keine Datei angekommen – im Kurzbefehl bei „Anfragetext“ „Datei“ und die Kurzbefehleingabe wählen')
+            with self.lock:
+                self._room(d, self._files(d), size)
+                with open(tmp, 'rb') as fh:
+                    head = fh.read(16)
+                ctype, ext = sniff(head, name)
+                clean_name = re.sub(r'[\x00-\x1f/\\]', '', (name or '').strip())[:120]
+                if not clean_name:
+                    clean_name = time.strftime('Geteilt %d.%m. %H:%M') + ext
+                elif ext and '.' not in clean_name[-6:]:
+                    clean_name += ext
+                os.replace(tmp, path)
+                meta = {'id': fid, 'name': clean_name, 'size': size, 'type': ctype, 'at': int(now * 1000)}
+                with open(os.path.join(d, fid + '.json'), 'w', encoding='utf-8') as fh:
+                    json.dump(meta, fh, ensure_ascii=False)
+                self.total += size
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         return {'ok': True, 'id': fid, 'name': clean_name, 'type': ctype,
                 'message': 'In Orbit bereit – öffne Orbit, um die Datei zu importieren.'}
+
+    def _room(self, d, files, size):
+        """Passt die Datei noch hinein? (je Gerät, insgesamt, freier Platz auf dem Pi)"""
+        if sum(m.get('size', 0) for m in files) + size > LIMITS['per_key_bytes']:
+            raise InboxError(507, 'Der Eingang ist voll – erst Orbit öffnen und die Dateien abholen')
+        if self.total + size > LIMITS['total_bytes']:
+            raise InboxError(507, 'Der Server-Eingang ist gerade voll')
+        if shutil.disk_usage(self.root).free - size < LIMITS['min_free']:
+            raise InboxError(507, 'Auf dem Server ist zu wenig Platz')
+
+
+class FileOut:
+    """Antwort, die der Server stückweise aus einer Datei schickt (statt alles in den Speicher zu laden)."""
+    def __init__(self, path):
+        self.path = path
+        self.size = os.path.getsize(path)
