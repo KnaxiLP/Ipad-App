@@ -194,7 +194,7 @@ class Inbox:
             with open(tmp, 'wb') as fh:
                 size = read_to(fh, LIMITS['file'])
             if not size:
-                raise InboxError(400, 'Keine Datei angekommen – im Kurzbefehl bei „Anfragetext“ „Datei“ und die Kurzbefehleingabe wählen')
+                raise InboxError(400, 'Keine Datei angekommen – im Kurzbefehl bei „Haupttext anfordern“ „Datei“ und die Kurzbefehleingabe wählen')
             with self.lock:
                 self._room(d, self._files(d), size)
                 with open(tmp, 'rb') as fh:
