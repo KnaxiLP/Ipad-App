@@ -183,9 +183,9 @@ function renderSettings() {
   for (const id of ['look', 'pen', 'notes', 'toolbar']) { const b = $('#set-list-' + id); if (b) b.innerHTML = ''; }
   for (const sec of SETTINGS) {
     const box = $('#set-list-' + sec.page);
-    if (!box) continue;
+    if (!box || (sec.when && !sec.when())) continue;
     // Abschnittsüberschrift nur, wenn eine Seite mehrere Abschnitte hat
-    if (SETTINGS.filter((x) => x.page === sec.page).length > 1) {
+    if (SETTINGS.filter((x) => x.page === sec.page && (!x.when || x.when())).length > 1) {
       const h = document.createElement('h3');
       h.className = 'set-title';
       h.textContent = sec.title;

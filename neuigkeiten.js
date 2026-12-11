@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.29.0-beta', date: '2026-12-11', title: 'Entwickler-Tools: Erklär-Video',
+    neu: [
+      'Entwickler-Tools: unter Info 7× auf „Version“ tippen – ausschalten unter Einstellungen → Allgemein → Entwickler',
+      'Erklär-Video (unter „Sonstiges“, nur mit Entwickler-Tools): auf einer Notiz-Seite oder leeren Seite schreiben und dazu sprechen – wird als Video gespeichert oder geteilt',
+      'Mit Stift, Textmarker, Zeiger (verschwindet wieder), Seiten blättern, Pause; die Striche lassen sich danach in die Notiz übernehmen'
+    ]
+  },
+  {
     v: '11.28.0-beta', date: '2026-12-11', title: 'Chemie-Modus für Textfelder',
     neu: [
       'Textfeld → ⚗ einschalten: Formeln werden beim Tippen richtig gesetzt – Fe2O3 → Fe₂O₃, H3O+ → H₃O⁺, SO4^2- → SO₄²⁻, Mg2+ → Mg²⁺, Ca(OH)2 → Ca(OH)₂, 2e- → 2e⁻',

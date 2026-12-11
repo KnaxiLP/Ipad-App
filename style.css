@@ -2403,3 +2403,35 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 .ib-more summary { cursor: pointer; font-weight: 600; }
 .ib-more p { margin: 8px 0 2px; line-height: 1.5; }
 .ib-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+
+/* ---------- Entwickler-Tools / Erklär-Video ---------- */
+.dev-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 2px 7px; border-radius: 99px; background: #fef3c7; color: #92400e; vertical-align: middle; margin-left: 6px; }
+[data-theme="dark"] .dev-badge { background: #78350f; color: #fde68a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dev-badge { background: #78350f; color: #fde68a; } }
+.ex-setup { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
+.ex-setup h3 { margin: 0; }
+.ex-field { display: flex; align-items: center; gap: 12px; }
+.ex-field > span { width: 70px; color: var(--muted); }
+.ex-field select { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; }
+.ex-setup .btn.primary { align-self: flex-start; }
+.ex-stage { display: flex; flex-direction: column; gap: 10px; }
+.ex-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 6px 8px; position: sticky; top: 0; z-index: 2; }
+.ex-grp { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid var(--border); }
+.ex-grp:last-child { border-right: 0; padding-right: 0; margin-left: auto; }
+.ex-btn { min-width: 34px; height: 34px; border-radius: 9px; border: 0; background: transparent; color: var(--text); font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.ex-btn.on { background: var(--accent); color: #fff; }
+.ex-btn[hidden] { display: none; }
+.ex-col { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background: var(--c); box-shadow: inset 0 0 0 2px var(--card), 0 0 0 1px var(--border); cursor: pointer; padding: 0; }
+.ex-col.on { border-color: var(--c); }
+.ex-pg { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.ex-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 44px; text-align: right; }
+.ex-stage.recording .ex-time { color: #dc2626; }
+.ex-stage.recording .ex-time::before { content: '● '; animation: ex-blink 1s steps(2) infinite; }
+@keyframes ex-blink { 50% { opacity: 0; } }
+.ex-canvas-wrap { display: flex; justify-content: center; }
+#ex-canvas { touch-action: none; background: #fff; border-radius: 6px; box-shadow: 0 2px 14px rgba(0, 0, 0, .12); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ex-stage.recording #ex-canvas { box-shadow: 0 0 0 3px #dc2626, 0 2px 14px rgba(0, 0, 0, .12); }
+.ex-result { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.ex-result h3 { margin: 0; }
+.ex-video { width: 100%; max-height: 60vh; background: #000; border-radius: 10px; }
+.ex-actions { display: flex; flex-wrap: wrap; gap: 8px; }
