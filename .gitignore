@@ -11,3 +11,4 @@ __pycache__/
 orbit-server/*.db
 orbit-server/*.db-*
 orbit-server/cloud/
+orbit-server/inbox/

@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.24.0-beta', date: '2026-12-11', title: 'Dateien aus dem Teilen-Menü (iPad)',
+    neu: [
+      'Kurzbefehl „In Orbit importieren“ fürs iPad-Teilen-Menü – Einrichtung unter Einstellungen → „Dateien importieren (iPad)“ mit Schritt-für-Schritt-Anleitung und Adresse zum Kopieren',
+      'Geteilte Dateien landen kurz auf deinem Orbit-Server; beim Öffnen fragt Orbit: neue Notiz, Seiten in die aktuelle Notiz, als Bild auf die Seite oder verwerfen',
+      'Geht mit PDFs, Bildern und Goodnotes-Dateien; „Verbindung testen“ prüft, ob alles klappt',
+      'Braucht das Server-Update (inbox.py) auf dem Raspberry Pi'
+    ]
+  },
+  {
     v: '11.23.1-beta', date: '2026-12-11', title: 'Kugelschreiber als Standard',
     neu: [
       'Der Kugelschreiber ist jetzt der Standard-Stift: vorne in der Werkzeugleiste und in der Gruppe „Schreiben“',

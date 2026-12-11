@@ -2366,3 +2366,30 @@ body[data-view="notes"].sl-docked .content { margin-left: var(--sl-w, 340px); }
 .toolbar.tb-large .tool .ico { width: 30px; height: 30px; }
 .toolbar.tb-large .tool.swatch::before { width: 26px; height: 26px; }
 .w-sw-gap { flex: none; width: 50px; }
+
+/* ---------- Dateien aus dem Teilen-Menü ---------- */
+#inbox-dialog { width: min(560px, calc(100% - 32px)); }
+.ib-list { display: flex; flex-direction: column; }
+.ib-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--border); }
+.ib-ico { font-size: 28px; flex: none; }
+.ib-t { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; }
+.ib-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-t small { color: var(--muted); font-size: 13px; }
+.ib-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.ib-btns .btn { padding: 7px 12px; font-size: 14px; }
+.ib-intro p { margin: 0 0 8px; line-height: 1.5; }
+.ib-status { font-weight: 600; font-size: 14px; margin: 0 !important; }
+.ib-status.ok { color: #16a34a; }
+.ib-status.old, .ib-status.off { color: #d97706; }
+.ib-url code { display: block; font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--bg); word-break: break-all; user-select: all; -webkit-user-select: all; }
+.ib-url-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.ib-url p { margin: 0; }
+.ib-steps { margin: 8px 0 12px; padding: 14px 18px 14px 40px; background: var(--card); border-radius: var(--radius); line-height: 1.55; }
+.ib-steps > li { padding: 6px 0; }
+.ib-steps > li + li { border-top: 1px solid var(--border); }
+.ib-steps .btn { padding: 4px 10px; font-size: 13px; margin-left: 6px; }
+.ib-steps ul { margin: 4px 0 0; padding-left: 18px; }
+.ib-more { background: var(--card); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.ib-more summary { cursor: pointer; font-weight: 600; }
+.ib-more p { margin: 8px 0 2px; line-height: 1.5; }
+.ib-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }

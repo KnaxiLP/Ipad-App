@@ -281,3 +281,17 @@ Mehrere Leute schreiben gleichzeitig; fremde Striche erscheinen nach etwa einer 
 - Live-Notizen sind **nicht** Ende-zu-Ende verschlüsselt – der Server muss sie lesen können, damit
   andere ohne Konto mitschreiben können.
 - Beim Start steht im Log: `Live-Notizen: an`.
+
+## Datei-Eingang (inbox.py) – „In Orbit importieren“ auf dem iPad
+
+Home-Bildschirm-Apps können auf dem iPad nicht im Teilen-Menü erscheinen. Der Umweg: Ein Kurzbefehl
+schickt die Datei an diesen Server, Orbit holt sie beim nächsten Öffnen ab und importiert sie.
+
+- Liegt `inbox.py` neben `orbit_server.py`, ist der Eingang an (Log: `Datei-Eingang: an`).
+- Dateien liegen in `inbox/` (Ordner nur für den Orbit-Dienst lesbar, chmod 700), je Gerät ein Unterordner
+  (Name = Hash des geheimen Schlüssels aus der App – der Schlüssel selbst wird nicht gespeichert).
+- Alles wird nach dem Abholen gelöscht, spätestens nach 48 Stunden.
+- Grenzen: 150 MB je Datei, 25 Dateien / 400 MB je Gerät, 4 GB insgesamt, 5 GB müssen auf dem Pi frei bleiben,
+  60 Uploads pro Stunde je IP.
+- Einrichten des Kurzbefehls: in der App unter Einstellungen → „Dateien importieren (iPad)“ – dort stehen alle
+  Schritte und die persönliche Adresse zum Kopieren.

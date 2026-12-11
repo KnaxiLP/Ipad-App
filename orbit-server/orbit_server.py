@@ -70,6 +70,14 @@ except ImportError:
     CLOUD = None
 
 
+# Datei-Eingang (inbox.py) – Dateien aus dem iPad-Teilen-Menü per Kurzbefehl
+try:
+    from inbox import Inbox, InboxError
+    INBOX = Inbox(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'inbox'))
+except ImportError:
+    INBOX = None
+
+
 def now_ms():
     return int(time.time() * 1000)
 
@@ -283,6 +291,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not parts or parts[0] != 'api':
                 raise ApiError(404, 'Nicht gefunden')
+            if len(parts) >= 2 and parts[1] == 'inbox':
+                if not INBOX:
+                    raise ApiError(501, 'Der Datei-Eingang ist auf diesem Server nicht eingerichtet (inbox.py fehlt)')
+                try:
+                    status, out = INBOX.route(method, parts[2:], parse_qs(url.query), self.raw_len(), self.read_raw, self.client_ip())
+                except InboxError as e:
+                    raise ApiError(e.status, e.msg)
+                return self.reply_bytes(status, out) if isinstance(out, bytes) else self.reply(status, out)
             if len(parts) >= 2 and parts[1] == 'live':
                 return self.live_route(method, parts[2:], parse_qs(url.query))
             if parts[1:3] == ['account', 'member']:
@@ -653,4 +669,5 @@ if __name__ == '__main__':
     print('Konten:', 'aus (accounts.py fehlt)' if not ACC else ('an, Mailversand ' + ('bereit' if ACC.mail.ready else 'NICHT eingerichtet (orbit-mail.conf)')))
     print('Cloud-Sicherung:', 'an' if CLOUD else 'aus (cloud.py fehlt)')
     print('Live-Notizen:', 'an' if LIVE else 'aus (livenotes.py fehlt)')
+    print('Datei-Eingang:', 'an' if INBOX else 'aus (inbox.py fehlt)')
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()
