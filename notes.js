@@ -1724,7 +1724,8 @@ function textUp(e) {
     // Safari auf dem iPad bricht kurze Tipper oft ab, statt sie normal zu beenden.
     // Nur wenn wirklich gescrollt wurde, ist es kein Antippen.
     const scrolled = Math.abs(pagesBox.scrollTop - a.st) > 3 || Math.abs(pagesBox.scrollLeft - a.sl) > 3;
-    if (scrolled || a.moved || performance.now() - a.t0 > 800) { textSkip = performance.now(); return; }
+    // Feld wurde schon gezogen: da lassen, wo es jetzt ist (unten speichern) – nicht verwerfen
+    if (!(a.moved && a.k >= 0) && (scrolled || a.moved || performance.now() - a.t0 > 800)) { textSkip = performance.now(); return; }
   }
   if (a.moved) {
     if (a.k >= 0) {
@@ -2736,6 +2737,9 @@ pagesBox.addEventListener('lostpointercapture', (e) => {
 });
 // Apple Pencil soll nie scrollen – nur der Finger (wenn "Finger zeichnet" aus ist)
 const blockScroll = (e) => {
+  // Finger zieht ein Textfeld (Text-Werkzeug): nicht scrollen – sonst bricht Safari die Geste ab
+  // (pointercancel) und das Feld blieb nicht an der neuen Stelle („springt zurück“).
+  if (textAction && textAction.touch && textAction.k >= 0) { if (e.cancelable) e.preventDefault(); return; }
   // Läuft gerade ein Stift-Strich, nie scrollen. Wichtig beim Radieren: Der Strich unter dem Stift
   // (= Ziel der Berührung) wird gelöscht und hängt dann nicht mehr im Blatt – closest() findet
   // .page-live nicht mehr, und das iPad hat sonst das Blatt verschoben.

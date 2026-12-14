@@ -312,7 +312,8 @@ function lvDiff(n) {
   return ops;
 }
 // gerade am Zeichnen: dann warten (ein offenes Textfeld hält den Abgleich NICHT mehr auf)
-const lvBusyHere = () => !!(typeof active !== 'undefined' && active);
+const lvBusyHere = () => !!((typeof active !== 'undefined' && active) ||
+  (typeof textAction !== 'undefined' && textAction && textAction.moved) || (typeof selDrag !== 'undefined' && selDrag && selDrag.moved));
 async function lvPush(n, all = false) {
   const L = n && n.live;
   if (!L || L.role === 'read' || L.gone || lv.pushing || !orbitReady()) return;

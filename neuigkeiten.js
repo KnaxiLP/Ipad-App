@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.33.2-beta', date: '2026-12-14', title: 'Textfelder verschieben mit dem Finger',
+    fix: [
+      'Textfelder sprangen beim Verschieben mit dem Finger zurück (iPad, wenn „Mit dem Finger zeichnen“ aus ist): Safari hat die Geste als Scrollen abgebrochen – jetzt scrollt die Seite dabei nicht mehr, und ein abgebrochener Zug bleibt trotzdem an der neuen Stelle',
+      'Live-Notizen: während jemand ein Textfeld oder eine Auswahl zieht, wartet der Abgleich kurz, damit nichts dazwischenkommt'
+    ]
+  },
+  {
     v: '11.33.1-beta', date: '2026-12-11', title: 'Whiteboard wirklich unendlich',
     fix: [
       'Whiteboard wächst jetzt auch beim Schieben: einfach in irgendeine Richtung scrollen – am Rand kommt immer neuer Platz dazu, ganz ohne zu schreiben',
