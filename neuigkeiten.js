@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.34.1-beta', date: '2026-12-15', title: 'Verschobene Textfelder bleiben, wo sie hin sollen',
+    fix: [
+      'Textfeld geöffnet, am Rahmen verschoben und wieder geschlossen: Es sprang zurück an die alte Stelle, wenn am Text nichts geändert wurde. Behoben.',
+      'Live-Notizen: Hatte jemand ein Textfeld offen, während der andere es verschoben hat, sprang es beim Schließen für beide zurück. Behoben.',
+    ],
+  },
+  {
     v: '11.34.0-beta', date: '2026-12-15', title: 'Text genau auf den Linien',
     neu: [
       'Textfelder schreiben jetzt genau auf den Linien: auf liniertem, kariertem und Punkte-Papier sitzt jede Zeile auf einer Linie – beim Tippen und im fertigen Feld. Das Feld kommt auf die erste Linie unter dem Finger, beim Verschieben springt es von Linie zu Linie.',

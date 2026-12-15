@@ -1981,7 +1981,7 @@ function openEditor(i, k, x, y) {
   frame.className = 'te-frame';
   frame.innerHTML = '<i data-e="t"></i><i data-e="r"></i><i data-e="b"></i><i data-e="l"></i><b class="te-grip" title="Verschieben"></b>';
   wrap.append(ed, frame, handle);
-  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, k, src: k >= 0 ? before[k] : null, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border, t.ln, t.lh]) };
+  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, k, src: k >= 0 ? before[k] : null, openedAt: performance.now(), orig: editorSig(t.paras || t.text, t) };
   frame.addEventListener('pointerdown', moveDown);
   frame.addEventListener('mousedown', (ev) => ev.preventDefault());
   styleEditor();
@@ -2409,6 +2409,9 @@ function closeEditorUi() {
 
 // Seite mit dem Original des bearbeiteten Felds wieder an seinem Platz. Bewusst von den AKTUELLEN
 // Strichen aus (nicht vom Stand beim Öffnen): in Live-Notizen können inzwischen fremde dazugekommen sein.
+// Fingerabdruck eines Textfelds im Editor: Inhalt UND Lage/Format. Nur wenn der gleich bleibt, gilt
+// das Feld als unverändert (sonst ginge ein Verschieben am Rahmen – oder vom anderen Gerät – beim Schließen verloren).
+const editorSig = (paras, t) => JSON.stringify([paras, t.size, t.w, t.bg, t.border, t.ln, t.lh, t.x, t.y, t.color, t.chem]);
 function editorWithSrc(e, item) {
   const cur = note.pages[e.page].strokes.slice();
   if (item) cur.splice(e.existing ? Math.min(Math.max(0, e.k), cur.length) : cur.length, 0, item);
@@ -2425,7 +2428,7 @@ function commitEditor() {
   const text = parasText(paras);
   const { lvv: _v, lvb: _b, ...rest } = t;          // Abgleich-Kennungen (Live-Notizen) nicht speichern
   const item = { ...rest, paras, text };
-  if (existing && JSON.stringify([paras, t.size, t.w, t.bg, t.border, t.ln, t.lh]) === orig) {   // nichts geändert
+  if (existing && editorSig(paras, t) === orig) {   // nichts geändert
     note.pages[page].strokes = editorWithSrc(e, e.src);
     drawPage(page);
     return;

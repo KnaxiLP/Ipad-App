@@ -251,7 +251,7 @@ function lvEditItem(n) {
   if (!e.lvHist) lvEdInit(e);
   const paras = editorParas(e.ed, e.t), text = parasText(paras);
   if (!e.existing && !text.trim() && !paras.some((p) => p.list)) return { e, item: null };
-  if (e.existing && e.src && JSON.stringify([paras, e.t.size, e.t.w, e.t.bg, e.t.border]) === e.orig && lvAttrs(e.t) === lvAttrs(e.src)) return { e, item: e.src };
+  if (e.existing && e.src && editorSig(paras, e.t) === e.orig && lvAttrs(e.t) === lvAttrs(e.src)) return { e, item: e.src };
   const chars = lvChars(paras), v = lvCh(chars), a = lvAttrs(e.t);
   if (e.lvItem && e.lvItem.lvv === v && e.lvItemA === a) return { e, item: e.lvItem };
   lvHistPut(e, v, chars);
