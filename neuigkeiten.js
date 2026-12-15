@@ -5,6 +5,12 @@
 
 const CHANGELOG = [
   {
+    v: '11.33.3-beta', date: '2026-12-15', title: 'Hausaufgaben sehen wieder normal aus',
+    fix: [
+      'Hausaufgaben: Jede Aufgabe stand plötzlich in einem großen Kasten – die Handschrift-Werkzeuge hatten aus Versehen das Aussehen der Liste verändert. Behoben.',
+    ],
+  },
+  {
     v: '11.33.2-beta', date: '2026-12-14', title: 'Textfelder verschieben mit dem Finger',
     fix: [
       'Textfelder sprangen beim Verschieben mit dem Finger zurück (iPad, wenn „Mit dem Finger zeichnen“ aus ist): Safari hat die Geste als Scrollen abgebrochen – jetzt scrollt die Seite dabei nicht mehr, und ein abgebrochener Zug bleibt trotzdem an der neuen Stelle',

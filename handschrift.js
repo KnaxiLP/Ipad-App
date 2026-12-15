@@ -97,9 +97,9 @@ async function hwToText(page, items) {
   if (!ink.length) return toast('Bitte Handschrift auswählen');
   const guess = await hwRecognize(ink);
   const dlg = document.createElement('dialog');
-  dlg.className = 'hw-dlg';
-  dlg.innerHTML = '<h3>Schrift → Text</h3><canvas class="hw-prev"></canvas>' +
-    `<textarea class="hw-text" rows="3" placeholder="${guess == null ? 'Mit dem Apple Pencil hier hineinschreiben – das iPad macht daraus Text. Oder tippen.' : ''}"></textarea>` +
+  dlg.className = 'hwr-dlg';
+  dlg.innerHTML = '<h3>Schrift → Text</h3><canvas class="hwr-prev"></canvas>' +
+    `<textarea class="hwr-text" rows="3" placeholder="${guess == null ? 'Mit dem Apple Pencil hier hineinschreiben – das iPad macht daraus Text. Oder tippen.' : ''}"></textarea>` +
     `<p class="muted small-text">${guess == null ? 'Tipp: Auf dem iPad mit dem Pencil direkt ins Feld schreiben (Einstellungen → Apple Pencil → Handschrift „Kritzeln“ muss an sein).' : 'Erkannt – bitte prüfen und bei Bedarf verbessern.'}</p>` +
     '<div class="st-actions"><button type="button" class="btn" data-x="0">Abbrechen</button><button type="button" class="btn primary" data-x="1">Ersetzen</button></div>';
   document.body.append(dlg);
@@ -226,27 +226,27 @@ NAV_PARENT.handwriting = 'more';
   sec.className = 'view';
   sec.id = 'view-handwriting';
   sec.innerHTML = '<header class="view-header header-row"><button type="button" class="btn link back-link" data-go="more">‹ Sonstiges</button><h2>Meine Handschrift</h2><span class="dev-badge">Entwickler</span></header>' +
-    '<div class="card hw-intro"><p>Schreib jedes Zeichen zwischen die Linien – wie im Heft. Mehrmals schreiben = mehr Abwechslung, dann sieht es natürlicher aus. Danach: in Notizen ein Textfeld auswählen → „✍︎ Handschrift“, oder im Lernvideo-Studio das Werkzeug „✍︎“.</p>' +
-    '<div class="st-actions"><button type="button" class="btn primary" id="hw-start">✍︎ Der Reihe nach schreiben</button><span class="muted" id="hw-count"></span><button type="button" class="btn link danger-text" id="hw-reset">Alles löschen</button></div></div>' +
-    '<h3 class="set-title">Probe</h3><div class="card hw-try"><input class="st-input" id="hw-try" value="Hallo! Das ist meine Schrift: Fe2O3 + 3 CO = 2 Fe + 3 CO2"><canvas id="hw-try-cv"></canvas></div>' +
-    '<h3 class="set-title">Zeichen</h3><div class="hw-grid" id="hw-grid"></div>';
+    '<div class="card hwr-intro"><p>Schreib jedes Zeichen zwischen die Linien – wie im Heft. Mehrmals schreiben = mehr Abwechslung, dann sieht es natürlicher aus. Danach: in Notizen ein Textfeld auswählen → „✍︎ Handschrift“, oder im Lernvideo-Studio das Werkzeug „✍︎“.</p>' +
+    '<div class="st-actions"><button type="button" class="btn primary" id="hwr-start">✍︎ Der Reihe nach schreiben</button><span class="muted" id="hwr-count"></span><button type="button" class="btn link danger-text" id="hwr-reset">Alles löschen</button></div></div>' +
+    '<h3 class="set-title">Probe</h3><div class="card hwr-try"><input class="st-input" id="hwr-try" value="Hallo! Das ist meine Schrift: Fe2O3 + 3 CO = 2 Fe + 3 CO2"><canvas id="hwr-try-cv"></canvas></div>' +
+    '<h3 class="set-title">Zeichen</h3><div class="hwr-grid" id="hwr-grid"></div>';
   $('#view-more').after(sec);
   const sync = () => { const t = $('#more-hw'); if (t) t.hidden = !devTools; };
   sync();
   const old = window.applyDevTools;
   if (typeof old === 'function') window.applyDevTools = applyDevTools = function () { old(); sync(); };
-  $('#hw-start').addEventListener('click', () => hwPad(hwNextMissing()));
-  $('#hw-reset').addEventListener('click', () => { if (!confirm('Alle vorgeschriebenen Zeichen löschen?')) return; hwFont = null; store.set('hwFont', null); hwRenderView(); });
-  $('#hw-try').addEventListener('input', hwTryDraw);
+  $('#hwr-start').addEventListener('click', () => hwPad(hwNextMissing()));
+  $('#hwr-reset').addEventListener('click', () => { if (!confirm('Alle vorgeschriebenen Zeichen löschen?')) return; hwFont = null; store.set('hwFont', null); hwRenderView(); });
+  $('#hwr-try').addEventListener('input', hwTryDraw);
 })();
 window.addEventListener('viewchange', (e) => { if (e.detail === 'handwriting') hwRenderView(); });
 const hwNextMissing = () => [...HW_CHARS].find((c) => !(hwFont && hwFont.glyphs[c] && hwFont.glyphs[c].length)) || HW_CHARS[0];
 function hwRenderView() {
-  const grid = $('#hw-grid');
+  const grid = $('#hwr-grid');
   if (!grid) return;
   const g = (hwFont && hwFont.glyphs) || {};
-  grid.innerHTML = [...HW_CHARS].map((c) => `<button type="button" class="hw-cell${g[c] && g[c].length ? ' done' : ''}" data-ch="${escXml(c)}"><canvas></canvas><b>${escXml(c)}</b><small>${g[c] ? g[c].length + '×' : ''}</small></button>`).join('');
-  grid.querySelectorAll('.hw-cell').forEach((b) => {
+  grid.innerHTML = [...HW_CHARS].map((c) => `<button type="button" class="hwr-cell${g[c] && g[c].length ? ' done' : ''}" data-ch="${escXml(c)}"><canvas></canvas><b>${escXml(c)}</b><small>${g[c] ? g[c].length + '×' : ''}</small></button>`).join('');
+  grid.querySelectorAll('.hwr-cell').forEach((b) => {
     const cv = b.querySelector('canvas'), list = g[b.dataset.ch];
     cv.width = 64; cv.height = 64;
     if (list && list.length) {
@@ -257,14 +257,14 @@ function hwRenderView() {
     b.addEventListener('click', () => hwPad(b.dataset.ch));
   });
   const n = Object.keys(g).filter((c) => g[c].length).length;
-  $('#hw-count').textContent = `${n} von ${HW_CHARS.length} Zeichen`;
+  $('#hwr-count').textContent = `${n} von ${HW_CHARS.length} Zeichen`;
   hwTryDraw();
 }
 function hwTryDraw() {
-  const cv = $('#hw-try-cv');
+  const cv = $('#hwr-try-cv');
   if (!cv) return;
   const W = Math.min(900, cv.parentElement.clientWidth - 24);
-  const r = hwRender($('#hw-try').value, { x: 10, y: 10, size: 34, maxW: W - 20, color: '#1c1c1e' });
+  const r = hwRender($('#hwr-try').value, { x: 10, y: 10, size: 34, maxW: W - 20, color: '#1c1c1e' });
   cv.width = W * 2; cv.height = Math.max(60, r.h + 70) * 2;
   cv.style.width = W + 'px'; cv.style.height = Math.max(60, r.h + 70) + 'px';
   const ctx = cv.getContext('2d');
@@ -276,8 +276,8 @@ function hwTryDraw() {
 // Schreibfeld für ein Zeichen: Linien wie im Heft, „Speichern“ springt zum nächsten
 function hwPad(ch) {
   const dlg = document.createElement('dialog');
-  dlg.className = 'hw-dlg hw-pad-dlg';
-  dlg.innerHTML = '<div class="hw-pad-head"><b class="hw-ch"></b><span class="muted small-text">zwischen die Linien schreiben · Großbuchstaben bis zur oberen Linie</span></div><canvas class="hw-pad"></canvas>' +
+  dlg.className = 'hwr-dlg hwr-pad-dlg';
+  dlg.innerHTML = '<div class="hwr-pad-head"><b class="hwr-ch"></b><span class="muted small-text">zwischen die Linien schreiben · Großbuchstaben bis zur oberen Linie</span></div><canvas class="hwr-pad"></canvas>' +
     '<div class="st-actions"><button type="button" class="btn" data-x="clear">Neu</button><button type="button" class="btn" data-x="skip">Überspringen</button><span class="st-sp"></span><button type="button" class="btn" data-x="close">Fertig</button><button type="button" class="btn primary" data-x="save">Speichern →</button></div>';
   document.body.append(dlg);
   const cv = dlg.querySelector('canvas'), EM = 150, BASE = 190, W = 420, H = 260;
@@ -294,7 +294,7 @@ function hwPad(ch) {
     line(BASE + 0.25 * EM, '#c7d2fe');
     for (const s of strokes.concat(cur ? [cur] : [])) if (s.pts.length >= 6) drawStroke(ctx, { tool: 'pen', style: 'ball', color: '#1c1c1e', size: 3, pts: s.pts });
   };
-  const setCh = (c) => { ch = c; dlg.querySelector('.hw-ch').textContent = c; strokes = []; draw(); };
+  const setCh = (c) => { ch = c; dlg.querySelector('.hwr-ch').textContent = c; strokes = []; draw(); };
   const pt = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, e.pointerType === 'pen' ? Math.max(0.1, e.pressure || 0.5) : 0.5]; };
   cv.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'pen') penAt = performance.now();
