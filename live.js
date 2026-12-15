@@ -109,7 +109,7 @@ async function lvApi(method, path, body, raw, signal) {
 // auf Zeichen samt Format. Jede gesendete Fassung trägt lvv (Kennung = Prüfsumme des Inhalts) und
 // lvb (die Fassung des anderen, auf der sie aufbaut) – so kennt der Empfänger den gemeinsamen Stand.
 const lvEd = () => (typeof editor !== 'undefined' && editor && note && note.live ? editor : null);
-const LV_ATTRS = ['x', 'y', 'w', 'size', 'color', 'bg', 'border', 'lh'];
+const LV_ATTRS = ['x', 'y', 'w', 'size', 'color', 'bg', 'border', 'lh', 'ln'];
 const lvAttrs = (t) => JSON.stringify(LV_ATTRS.map((a) => (t[a] === undefined ? null : t[a])));
 // Absätze → Zeichen [{ ch, k }]; jeder Absatz beginnt mit einem Trenner, der sein Format trägt
 function lvChars(paras) {
@@ -224,6 +224,21 @@ function lvEdInit(e) {
   e.lvAttr = lvAttrs(src);
   e.lvAttrObj = JSON.parse(e.lvAttr);
 }
+// Papier samt eigenem Linienabstand als ein Wort („lines-462“ = 46,2 Einheiten)
+function lvPaper(n) {
+  const p = n.paper || '';
+  const v = n.sp && n.sp[p === 'blank' ? 'lines' : p];
+  return typeof v === 'number' && Number.isFinite(v) ? p + '-' + Math.round(v * 10) : p;
+}
+function lvPaperIn(n, str) {
+  const m = /^([a-z]{1,12})(?:-(\d{2,4}))?$/.exec(String(str || ''));
+  if (!m) return;
+  n.paper = m[1];
+  const k = m[1] === 'blank' ? 'lines' : m[1];
+  if (!PAPER_SP[k]) return;
+  if (m[2]) n.sp = { ...(n.sp || {}), [k]: paperSp(k, { sp: { [k]: m[2] / 10 } }) };
+  else if (n.sp) delete n.sp[k];
+}
 const lvHistPut = (e, v, chars) => {
   e.lvHist.set(v, chars);
   if (e.lvHist.size > 300) e.lvHist.delete(e.lvHist.keys().next().value);
@@ -307,8 +322,8 @@ function lvDiff(n) {
   if (oh !== L.ko) ops.push({ o: 'order', ids: order, _h: oh });
   for (const id in L.ks) if (!seen.has(id)) ops.push({ o: 'sx', id });
   for (const id in L.kp) if (!(id in pm)) ops.push({ o: 'px', id });
-  const mh = lvH((n.title || '') + '\n' + (n.paper || ''));
-  if (mh !== L.km) ops.push({ o: 'meta', title: n.title || '', paper: n.paper || '', _h: mh });
+  const mh = lvH((n.title || '') + '\n' + lvPaper(n));
+  if (mh !== L.km) ops.push({ o: 'meta', title: n.title || '', paper: lvPaper(n), _h: mh });
   return ops;
 }
 // gerade am Zeichnen: dann warten (ein offenes Textfeld hält den Abgleich NICHT mehr auf)
@@ -396,10 +411,12 @@ function lvApply(n, r, t0) {
   let rebuild = false;
   // Titel / Papier
   if (r.meta && !recent('meta')) {
-    const t = docSafe(String(r.meta.title || '')), pap = /^[a-z0-9-]{1,20}$/.test(r.meta.paper || '') ? r.meta.paper : n.paper;
+    const t = docSafe(String(r.meta.title || ''));
     if (n.title !== t) { n.title = t; if (open) $('#note-title').value = t; }
-    if (n.paper !== pap) { n.paper = pap; rebuild = true; }
-    L.km = lvH((n.title || '') + '\n' + (n.paper || ''));
+    const before = lvPaper(n);
+    lvPaperIn(n, r.meta.paper);
+    if (lvPaper(n) !== before) rebuild = true;
+    L.km = lvH((n.title || '') + '\n' + lvPaper(n));
   }
   // Seiten
   const byId = new Map(n.pages.map((p) => [p.id, p])), sorts = new Map();
@@ -629,7 +646,7 @@ document.addEventListener('click', async (e) => {
         if (!orbitAskName()) return;
         b.disabled = true;
         await flushNoteSave();
-        const r = await lvApi('POST', '', { member: { ...orbitMe }, title: n.title || '', paper: n.paper || '' });
+        const r = await lvApi('POST', '', { member: { ...orbitMe }, title: n.title || '', paper: lvPaper(n) });
         n.live = { id: r.id, role: 'owner', links: { read: r.read, edit: r.edit }, ownerName: orbitMe.name, seq: 0, ks: {}, kp: {}, ko: '', km: '', blobs: [], loaded: false };
         shSaveOrig();
         lvRender();

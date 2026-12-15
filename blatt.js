@@ -48,7 +48,7 @@ async function createNoteKind(kind) {
 
 // ---------- Notiz-Menü: Format der aktuellen Seite ----------
 (() => {
-  const paper = $('#paper-group');
+  const paper = $('#paper-sp') || $('#paper-group');
   if (!paper) return;
   const head = document.createElement('div');
   head.className = 'pm-head';

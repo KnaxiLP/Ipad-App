@@ -604,6 +604,13 @@
       <button type="button" data-paper="grid">Kariert</button>
       <button type="button" data-paper="dots">Punkte</button>
     </div>
+    <div class="paper-sp" id="paper-sp">
+      <span class="paper-sp-l">Abstand</span>
+      <button type="button" class="paper-sp-b" data-sp="-1" aria-label="Enger">−</button>
+      <input type="number" id="paper-sp-in" inputmode="decimal" step="0.5" aria-label="Linienabstand in Millimetern"><span class="paper-sp-u">mm</span>
+      <button type="button" class="paper-sp-b" data-sp="1" aria-label="Weiter">+</button>
+      <button type="button" class="paper-sp-def" id="paper-sp-def">Standard</button>
+    </div>
     <input type="file" id="import-file" accept="application/pdf,image/*,.pdf,.goodnotes" hidden>
     <input type="file" id="image-file" accept="image/*" hidden>
     <div class="menu-list">

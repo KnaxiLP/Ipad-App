@@ -2506,3 +2506,35 @@ body.note-board .pages-inner { max-width: none !important; padding: 0 !important
 body.note-board .page-row { margin: 0; }
 body.note-board .page { box-shadow: none; border-radius: 0; }
 body.note-board #add-page, body.note-board .page-ind { display: none !important; }
+
+/* Papier: eigener Linienabstand */
+#more-dialog .paper-sp { display: flex; align-items: center; gap: 6px; margin: 8px 4px 2px; font-size: 15px; }
+#more-dialog .paper-sp[hidden] { display: none; }
+.paper-sp-l { color: var(--muted); margin-right: auto; }
+.paper-sp-b { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+#paper-sp-in { width: 62px; height: 34px; text-align: center; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; -moz-appearance: textfield; appearance: textfield; }
+#paper-sp-in::-webkit-inner-spin-button, #paper-sp-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.paper-sp-u { color: var(--muted); font-size: 13px; }
+.paper-sp-def { border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; padding: 4px 4px; cursor: pointer; }
+.paper-sp-def:disabled { color: var(--muted); opacity: .5; cursor: default; }
+body.kmap-mode #paper-sp, body.cmp-mode #paper-sp { display: none !important; }
+
+/* Textfeld auf den Linien: Zeilen genau im Linienabstand (gleiche Zahlen wie beim fertigen Feld) */
+.text-editor.ln > div { min-height: 0; }
+.text-editor.ln > div:has(.oz) { padding-top: 0; }
+.text-editor.ln > div[data-h] { line-height: var(--ln-h); position: relative; top: var(--ln-hs); }
+.ln-pop { width: 260px; }
+.ln-pop .ln-on { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-weight: 600; text-align: left; }
+.ln-pop .ln-on.on { background: color-mix(in srgb, var(--accent, #2563eb) 14%, var(--bg, #f6f6f8)); color: inherit; border-color: color-mix(in srgb, var(--accent, #2563eb) 50%, transparent); }
+.ln-check { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border, #ccc); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+.ln-on.on .ln-check { background: var(--accent, #2563eb); border-color: transparent; color: #fff; }
+.ln-pop .ln-sub { margin-top: 12px; }
+.ln-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ln-chips button { flex: 1 1 0; min-width: 40px; padding: 8px 4px; }
+.ln-chips button:disabled { opacity: .35; cursor: default; }
+.ln-step { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ln-step button { width: 36px; }
+.ln-step b { min-width: 40px; text-align: center; }
+.ln-step .muted { font-size: 13px; }
+.ln-note { font-size: 12px; color: var(--muted, #666); margin: 10px 2px 0; line-height: 1.35; }
+.text-bar button[data-act="lines"] .ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }

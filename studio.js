@@ -130,7 +130,7 @@ function stBaseCanvas(sl, onReady) {
   let waiting = false;
   if (sl.kind === 'note' && sl.page) {
     const page = sl.page;
-    drawPaper(ctx, sl.paper || 'blank', pgH(page), page.tpl, pgW(page));
+    drawPaper(ctx, sl.paper || 'blank', pgH(page), page.tpl, pgW(page), sl.sp);
     if (page.bg && page.bg.data) {
       bgUrl(page.bg);
       const img = bgImgs.get(page.bg);
@@ -606,7 +606,7 @@ async function stPickNote() {
       const pages = dlg.querySelector('#stn-all').checked ? n.pages.map((_, i) => i) : [+ps.value];
       for (const i of pages.slice(0, 60)) {
         const page = structuredClone({ strokes: n.pages[i].strokes, h: n.pages[i].h, w: n.pages[i].w, tpl: n.pages[i].tpl, bg: n.pages[i].bg });
-        proj.slides.push({ id: stUid(), kind: 'note', page, paper: n.paper, noteTitle: `${n.title || 'Notiz'} · S. ${i + 1}`, notes: '', ink: [] });
+        proj.slides.push({ id: stUid(), kind: 'note', page, paper: n.paper, sp: paperSp(n.paper, n), noteTitle: `${n.title || 'Notiz'} · S. ${i + 1}`, notes: '', ink: [] });
       }
       stPersist(); stRenderSetup();
     }

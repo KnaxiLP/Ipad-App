@@ -554,6 +554,45 @@ function textParas(t) {
   return t.paras || t.text.split('\n').map((line) => ({ spans: [{ t: line }] }));
 }
 
+// ---------- Textfeld auf den Linien ----------
+// t.ln = [Abstand, Lage einer Linie, Linien je Zeile (0 = passend zur Schriftgröße)] – vom Papier der Notiz.
+// Jede Grundlinie liegt dann genau auf einer Linie. Der Editor (HTML) rechnet mit denselben Zahlen.
+function textRule(t) {
+  const r = t.ln;
+  if (!Array.isArray(r)) return null;
+  const [s, o, k] = r;
+  if (!(typeof s === 'number' && s >= 10 && s <= 200 && typeof o === 'number' && Number.isFinite(o))) return null;
+  return { s, o, k: Number.isInteger(k) && k >= 1 && k <= 4 ? k : 0 };
+}
+// Ober-/Unterlänge der Schrift als Anteil der Größe – so, wie der Browser die Zeile aufbaut
+let fontMet = null;
+function textMetrics() {
+  if (fontMet) return fontMet;
+  measureCtx.font = `100px ${TEXT_FONT}`;
+  const m = measureCtx.measureText('Hg');
+  const A = m.fontBoundingBoxAscent, D = m.fontBoundingBoxDescent;
+  fontMet = A > 0 && D > 0 ? { A: A / 100, D: D / 100 } : { A: 0.77, D: 0.23 };
+  return fontMet;
+}
+// Zeilenmaße: Zeilenhöhe (n = normal, h = Überschrift) und wo die Grundlinie in der Zeile liegt
+function textLines(t) {
+  const r = textRule(t);
+  if (!r) return null;
+  const { A, D } = textMetrics();
+  const rows = (fs) => Math.max(r.k || 1, Math.ceil((fs * 1.12) / r.s - 0.001));
+  const g = (fs) => { const lh = rows(fs) * r.s; return { lh, base: (lh - (A + D) * fs) / 2 + A * fs }; };
+  const n = g(t.size), h = g(t.size * 1.35);
+  // Überschrift: Grundlinie auf die nächste Linie schieben (im Editor per position: relative)
+  const want = n.base + Math.round((h.base - n.base) / r.s) * r.s;
+  return { s: r.s, o: r.o, n, h, hShift: want - h.base };
+}
+// Oberkante so, dass die erste Grundlinie auf einer Linie liegt (nächste Linie zu t.y)
+function textTopOn(t, L = textLines(t)) {
+  if (!L) return t.y;
+  return L.o + Math.round((t.y + L.n.base - L.o) / L.s) * L.s - L.n.base;
+}
+const textTop = (t) => layoutText(t).top;
+
 const fontOf = (st, fs) => `${st.i ? 'italic ' : ''}${st.b ? 'bold ' : ''}${fs}px ${TEXT_FONT}`;
 function measure(text, font) {
   measureCtx.font = font;
@@ -565,10 +604,10 @@ function measure(text, font) {
 function layoutText(t) {
   let L = layoutCache.get(t);
   if (L) return L;
-  const lines = [];
-  let y = t.y, listNo = 0;
+  const lines = [], R = textLines(t), top = R ? textTopOn(t, R) : t.y;
+  let y = top, listNo = 0;
   for (const p of textParas(t)) {
-    const fs = t.size * (p.h ? 1.35 : 1), lh = fs * textLh(t);
+    const fs = t.size * (p.h ? 1.35 : 1), lh = R ? (p.h ? R.h : R.n).lh : fs * textLh(t);
     listNo = p.list === 'number' ? listNo + 1 : 0;
     const prefix = p.list === 'bullet' ? '•' : p.list === 'number' ? listNo + '.' : '';
     const indent = prefix ? fs * (p.list === 'number' ? 1.6 : 1.1) : 0;
@@ -609,8 +648,8 @@ function layoutText(t) {
       while (row.length && row[row.length - 1].space) row.pop();
       const rowW = row.reduce((sum, r) => sum + r.w, 0);
       let x = t.x + indent + (p.align === 'center' ? (avail - rowW) / 2 : p.align === 'right' ? avail - rowW : 0);
-      const oz = row.some((r) => r.st.o) ? fs * 0.5 : 0;   // Platz für Oxidationszahlen darüber
-      const base = y + oz + fs;
+      const oz = !R && row.some((r) => r.st.o) ? fs * 0.5 : 0;   // Platz für Oxidationszahlen darüber (auf Linien: passt in den Abstand)
+      const base = R ? y + (p.h ? R.h.base + R.hShift : R.n.base) : y + oz + fs;
       const runs = [];
       if (ri === 0 && prefix) {
         const pw = measure(prefix, fontOf({ b: p.h }, fs));
@@ -630,7 +669,7 @@ function layoutText(t) {
       y += lh + oz;
     });
   }
-  L = { lines, h: Math.max(t.size * textLh(t), y - t.y) };
+  L = { lines, top, h: R ? Math.max(R.n.lh, y - top) : Math.max(t.size * textLh(t), y - t.y) };
   layoutCache.set(t, L);
   return L;
 }
@@ -641,7 +680,7 @@ const TEXT_BGS = [null, '#fef3c7', '#dcfce7', '#dbeafe', '#fee2e2'];   // Hinter
 
 function textBox(t) {
   const L = layoutText(t);
-  return { x: t.x - TEXT_PAD, y: t.y - TEXT_PAD, w: t.w + 2 * TEXT_PAD, h: L.h + 2 * TEXT_PAD };
+  return { x: t.x - TEXT_PAD, y: L.top - TEXT_PAD, w: t.w + 2 * TEXT_PAD, h: L.h + 2 * TEXT_PAD };
 }
 
 function textSvg(t) {
@@ -745,25 +784,41 @@ function drawStroke(ctx, s) {
 
 // ---------- Papier ----------
 const GRID_STEP = 23.8; // ≈ 5 mm auf A4
+const MM = PAGE_W / 210;   // 1 mm auf A4 in Seiten-Einheiten
+// Linienabstand je Papier (Seiten-Einheiten). Eigener Abstand: note.sp = { lines, grid, dots }.
+const PAPER_SP = { lines: { def: 42, min: 5 * MM, max: 20 * MM }, grid: { def: GRID_STEP, min: 3 * MM, max: 15 * MM }, dots: { def: 30, min: 3 * MM, max: 15 * MM } };
+const LINES_TOP = 130;     // erste Linie auf liniertem Papier
+function paperSp(paper, n = note) {
+  const d = PAPER_SP[paper === 'blank' ? 'lines' : paper] || PAPER_SP.lines;
+  const v = n && n.sp && n.sp[paper === 'blank' ? 'lines' : paper];
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(d.min, Math.min(d.max, v)) : d.def;
+}
+// Wo liegen die Linien? { s: Abstand, o: eine Linie } – für Textfelder „auf den Linien“
+function paperRule(paper, n = note) {
+  const s = paperSp(paper, n);
+  return { s, o: paper === 'grid' || paper === 'dots' ? 0 : LINES_TOP };
+}
+const gridStep = () => (note && note.paper === 'grid' ? paperSp('grid') : GRID_STEP);
 
-function paperLines(paper, H = H, W = PAGE_W) {
+function paperLines(paper, H = H, W = PAGE_W, sp) {
   // Liefert die Linien des Papiers als Liste [Farbe, Breite, Pfad-Befehle]
   const out = [];
   if (paper === 'lines') {
-    const cmds = [];
-    for (let y = 130; y < H - 40; y += 42) cmds.push(['M', 0, y], ['L', W, y]);
+    const cmds = [], st = sp || PAPER_SP.lines.def;
+    for (let y = LINES_TOP; y < H - 40; y += st) cmds.push(['M', 0, y], ['L', W, y]);
     out.push(['#c7d2fe', 1.2, cmds], ['#fca5a5', 1.2, [['M', 90, 0], ['L', 90, H]]]);
   } else if (paper === 'grid') {
-    const cmds = [];
-    for (let x = GRID_STEP; x < W; x += GRID_STEP) cmds.push(['M', x, 0], ['L', x, H]);
-    for (let y = GRID_STEP; y < H; y += GRID_STEP) cmds.push(['M', 0, y], ['L', W, y]);
+    const cmds = [], st = sp || GRID_STEP;
+    for (let x = st; x < W; x += st) cmds.push(['M', x, 0], ['L', x, H]);
+    for (let y = st; y < H; y += st) cmds.push(['M', 0, y], ['L', W, y]);
     out.push(['#dcdce1', 0.9, cmds]);
   }
   return out;
 }
 
-function forEachDot(fn, H = H, W = PAGE_W) {
-  for (let x = 30; x < W; x += 30) for (let y = 30; y < H; y += 30) fn(x, y);
+function forEachDot(fn, H = H, W = PAGE_W, sp) {
+  const st = sp || PAPER_SP.dots.def;
+  for (let x = st; x < W; x += st) for (let y = st; y < H; y += st) fn(x, y);
 }
 
 // ---------- Vorlage einer Seite als Vektor (z. B. aus Goodnotes) ----------
@@ -828,21 +883,21 @@ function tplPdf(tpl) {
   return c;
 }
 
-function paperSvg(paper, H = H, tpl, W = PAGE_W) {
+function paperSvg(paper, H = H, tpl, W = PAGE_W, sp) {
   if (tplList(tpl)) return tplSvg(tpl, H);
   let s = `<rect width="${W}" height="${H}" fill="#fff"/>`;
-  paperLines(paper, H, W).forEach(([color, w, cmds]) => {
+  paperLines(paper, H, W, sp).forEach(([color, w, cmds]) => {
     s += `<path fill="none" stroke="${color}" stroke-width="${w}" d="${cmdsToSvg(cmds)}"/>`;
   });
-  if (paper === 'dots') s += `<rect width="${W}" height="${H}" fill="url(#paper-dots)"/>`;
+  if (paper === 'dots') s += `<rect width="${W}" height="${H}" fill="url(#${dotPattern(sp)})"/>`;
   return s;
 }
 
-function drawPaper(ctx, paper, H = H, tpl, W = PAGE_W) {
+function drawPaper(ctx, paper, H = H, tpl, W = PAGE_W, sp) {
   if (tplList(tpl)) return tplCanvas(ctx, tpl, H);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
-  paperLines(paper, H, W).forEach(([color, w, cmds]) => {
+  paperLines(paper, H, W, sp).forEach(([color, w, cmds]) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
     cmdsToCanvas(ctx, cmds);
@@ -850,13 +905,13 @@ function drawPaper(ctx, paper, H = H, tpl, W = PAGE_W) {
   });
   if (paper === 'dots') {
     ctx.fillStyle = '#b4b4bb';
-    forEachDot((x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); }, H, W);
+    forEachDot((x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); }, H, W, sp);
   }
 }
 
 function renderPageTo(ctx, page, scale) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  drawPaper(ctx, note.paper, pgH(page), page.tpl, pgW(page));
+  drawPaper(ctx, note.paper, pgH(page), page.tpl, pgW(page), paperSp(note.paper));
   if (page.bg) {
     bgUrl(page.bg);
     const img = bgImgs.get(page.bg);
@@ -865,15 +920,25 @@ function renderPageTo(ctx, page, scale) {
   page.strokes.forEach((s) => drawStroke(ctx, s));
 }
 
-// Punkt-Muster einmal für alle Seiten anlegen
-(() => {
+// Punkt-Muster: eins je Abstand, für alle Seiten gemeinsam
+const dotDefs = (() => {
   const defs = document.createElementNS(SVG_NS, 'svg');
   defs.setAttribute('width', '0');
   defs.setAttribute('height', '0');
   defs.style.position = 'absolute';
   defs.innerHTML = '<defs><pattern id="paper-dots" x="15" y="15" width="30" height="30" patternUnits="userSpaceOnUse"><circle cx="15" cy="15" r="1.4" fill="#b4b4bb"/></pattern></defs>';
   document.body.append(defs);
+  return defs.firstChild;
 })();
+function dotPattern(sp) {
+  if (!sp || Math.abs(sp - 30) < 0.01) return 'paper-dots';
+  const id = 'paper-dots-' + Math.round(sp * 100);
+  if (!document.getElementById(id)) {
+    const h = num(sp / 2), w = num(sp);
+    dotDefs.insertAdjacentHTML('beforeend', `<pattern id="${id}" x="${h}" y="${h}" width="${w}" height="${w}" patternUnits="userSpaceOnUse"><circle cx="${h}" cy="${h}" r="1.4" fill="#b4b4bb"/></pattern>`);
+  }
+  return id;
+}
 
 // ---------- Seiten aufbauen ----------
 function svgEl(name, attrs = {}) {
@@ -981,7 +1046,7 @@ function drawPage(i) {
   if (!pe) return;
   if (pe.far && note.pages.length > VIRT_MIN && !pageBusy(i)) { pe.unloaded = false; return unloadPage(i); }   // weit weg: erst beim Hinscrollen
   pe.unloaded = false;
-  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i), note.pages[i].tpl, pageWi(i)) + bgSvg(note.pages[i].bg);
+  pe.paper.innerHTML = paperSvg(note.paper, pageHi(i), note.pages[i].tpl, pageWi(i), paperSp(note.paper)) + bgSvg(note.pages[i].bg);
   pe.ink.innerHTML = note.pages[i].strokes.map(strokeSvg).join('');
   pe.notes.innerHTML = snMarksSvg(i);
   clearTimeout(snColTimer);
@@ -1174,7 +1239,8 @@ function distToSegment(px, py, ax, ay, bx, by) {
 }
 
 function textHit(t, x, y, pad = 0) {
-  return x >= t.x - pad && x <= t.x + t.w + pad && y >= t.y - pad && y <= t.y + textHeight(t) + pad;
+  const L = layoutText(t);
+  return x >= t.x - pad && x <= t.x + t.w + pad && y >= L.top - pad && y <= L.top + L.h + pad;
 }
 
 function strokeHit(s, x, y, r) {
@@ -1630,7 +1696,7 @@ function textTapDown(e, canvas) {
   for (let j = list.length - 1; j >= 0; j--) {
     const t = list[j];
     if (t.tool !== 'text' || !textHit(t, x, y, TEXT_TAP_PAD)) continue;
-    const h = textHeight(t), d = Math.hypot(Math.max(t.x - x, 0, x - t.x - t.w), Math.max(t.y - y, 0, y - t.y - h));
+    const { h, top } = layoutText(t), d = Math.hypot(Math.max(t.x - x, 0, x - t.x - t.w), Math.max(top - y, 0, y - top - h));
     if (d < best) { best = d; k = j; }
   }
   if (k < 0) return;
@@ -1890,6 +1956,13 @@ function openEditor(i, k, x, y) {
     if (w < 150) { x = PW - 180; w = 150; }
     t = { tool: 'text', x, y: Math.max(0, y - fs * 0.8), w, size: fs, color: PEN_COLORS[colorSel.pen], text: '' };
     if (store.get('textChem', false)) t.chem = true;          // Chemie-Modus wie beim letzten Feld
+    // Liniertes, kariertes oder Punkte-Papier: Text sitzt genau auf den Linien – auf der ersten unter dem Finger
+    if (note.paper !== 'blank' && store.get('textLines', true) && !page.bg && !tplList(page.tpl)) {
+      const pr = paperRule(note.paper);
+      t.ln = [pr.s, pr.o];
+      const R = textLines(t), line = R.o + Math.ceil((y - R.o - R.s * 0.25) / R.s) * R.s;
+      t.y = line - R.n.base;
+    }
   }
   t = { ...t };                       // Arbeitskopie (Größe, Breite, Hintergrund ändern sich live)
   const wrap = pageEls[i].wrap;
@@ -1908,7 +1981,7 @@ function openEditor(i, k, x, y) {
   frame.className = 'te-frame';
   frame.innerHTML = '<i data-e="t"></i><i data-e="r"></i><i data-e="b"></i><i data-e="l"></i><b class="te-grip" title="Verschieben"></b>';
   wrap.append(ed, frame, handle);
-  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, k, src: k >= 0 ? before[k] : null, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border]) };
+  editor = { ed, handle, frame, bar: null, page: i, t, before, existing: k >= 0, k, src: k >= 0 ? before[k] : null, openedAt: performance.now(), orig: JSON.stringify([t.paras || t.text, t.size, t.w, t.bg, t.border, t.ln, t.lh]) };
   frame.addEventListener('pointerdown', moveDown);
   frame.addEventListener('mousedown', (ev) => ev.preventDefault());
   styleEditor();
@@ -1942,18 +2015,21 @@ function openEditor(i, k, x, y) {
 function styleEditor() {
   const { ed, handle, t } = editor;
   const PW = pageWi(editor.page), px = pageEls[editor.page].wrap.clientWidth / PW;
+  const R = textLines(t), top = R ? textTopOn(t, R) : t.y;
+  ed.classList.toggle('ln', !!R);
+  if (R) { ed.style.setProperty('--ln-h', R.h.lh * px + 'px'); ed.style.setProperty('--ln-hs', R.hShift * px + 'px'); }
   Object.assign(ed.style, {
     left: (t.x / PW) * 100 + '%',
-    top: (t.y / pageHi(editor.page)) * 100 + '%',
+    top: (top / pageHi(editor.page)) * 100 + '%',
     width: (t.w / PW) * 100 + '%',
     fontSize: t.size * px + 'px',
-    lineHeight: textLh(t),
+    lineHeight: R ? R.n.lh * px + 'px' : textLh(t),
     color: t.color,
     fontFamily: TEXT_FONT,
     background: t.bg || 'rgba(255, 255, 255, .85)',
     boxShadow: t.border ? `0 0 0 ${TEXT_PAD * px}px ${t.bg || '#fff'}, 0 0 0 ${(TEXT_PAD + 1.5) * px}px ${t.color}` : t.bg ? `0 0 0 ${TEXT_PAD * px}px ${t.bg}` : 'none'
   });
-  Object.assign(handle.style, { left: ((t.x + t.w) / PW) * 100 + '%', top: (t.y / pageHi(editor.page)) * 100 + '%' });
+  Object.assign(handle.style, { left: ((t.x + t.w) / PW) * 100 + '%', top: (top / pageHi(editor.page)) * 100 + '%' });
   textUiSoon();
 }
 
@@ -2162,6 +2238,7 @@ function buildTextBar() {
     btn('smaller', 'A−', 'Kleiner') + '<span class="tb-size"></span>' + btn('bigger', 'A+', 'Größer') +
     '<span class="tb-sep"></span>' +
     btn('h', 'Ü', 'Überschrift') + btn('bullet', '•≡', 'Aufzählung') + btn('number', '1.≡', 'Nummerierung') + btn('align', '', 'Ausrichtung') +
+    btn('lines', '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7h10M10 12h10M10 17h10M5 5v14M3 7l2-2 2 2M3 17l2 2 2-2"/></svg>', 'Zeilen: auf den Linien, Abstand') +
     '<span class="tb-sep"></span>' +
     btn('chem', '⚗', 'Chemie-Modus (Formeln wie Fe2O3 → Fe₂O₃)') + btn('oz', 'OZ', 'Oxidationszahl über das Atom') +
     '<span class="tb-sep"></span>' +
@@ -2176,12 +2253,73 @@ function buildTextBar() {
     const b = e.target.closest('button');
     if (!b || !editor) return;
     if (b.dataset.act === 'oz') return ozPopover(b);
+    if (b.dataset.act === 'lines') return linesPopover(b);
     textBarAction(b.dataset.act, b.dataset.color);
   });
   editor.bar = bar;
   updateTextBar();
   placeTextBar();
   return bar;
+}
+
+// Zeilen-Menü: Text auf den Linien des Papiers (jede, jede 2. oder 3. Linie) oder freier Zeilenabstand
+const LH_PRESETS = [1, 1.15, 1.3, 1.5, 2];
+const fmtDe = (v, d = 2) => String(Math.round(v * 10 ** d) / 10 ** d).replace('.', ',');
+function linesPopover(btn) {
+  document.querySelectorAll('.oz-pop').forEach((x) => x.remove());
+  if (!editor) return;
+  const pop = document.createElement('div');
+  pop.className = 'oz-pop ln-pop';
+  const render = () => {
+    const t = editor.t, r = textRule(t), lh = textLh(t);
+    const autoK = r ? Math.max(1, Math.ceil((t.size * 1.12) / r.s - 0.001)) : 1;
+    pop.innerHTML = '<div class="oz-pop-h">Zeilen</div>' +
+      `<button type="button" class="ln-on${r ? ' on' : ''}" data-ln="toggle"><span class="ln-check">${r ? '✓' : ''}</span>Genau auf den Linien</button>` +
+      (r
+        ? '<div class="oz-pop-h ln-sub">Jede …</div><div class="ln-chips">' + [1, 2, 3].map((k) => `<button type="button" data-k="${k}"${Math.max(r.k || 1, autoK) === k ? ' class="on"' : ''}${k < autoK ? ' disabled' : ''}>${k === 1 ? 'Linie' : k + '. Linie'}</button>`).join('') + '</div>' +
+          `<p class="ln-note">Abstand der Linien: ${fmtDe(r.s / MM, 1)} mm – ändern im Notiz-Menü (…) unter „Papier“.</p>`
+        : '<div class="oz-pop-h ln-sub">Zeilenabstand</div><div class="ln-chips">' + LH_PRESETS.map((v) => `<button type="button" data-lh="${v}"${Math.abs(lh - v) < 0.001 ? ' class="on"' : ''}>${fmtDe(v)}</button>`).join('') + '</div>' +
+          `<div class="ln-step"><button type="button" data-step="-1" aria-label="Enger">−</button><b>${fmtDe(lh)}</b><button type="button" data-step="1" aria-label="Weiter">+</button><span class="muted">eigener Wert</span></div>`);
+  };
+  render();
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left + r.width / 2 - pop.offsetWidth / 2)) + 'px';
+  pop.style.top = (r.bottom + 6) + 'px';
+  pop.addEventListener('pointerdown', (e) => { barTouch = performance.now(); e.preventDefault(); });
+  pop.addEventListener('mousedown', (e) => e.preventDefault());
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled || !editor) return;
+    const t = editor.t;
+    if (b.dataset.ln) {
+      if (textRule(t)) delete t.ln;
+      else { const pr = paperRule(note.paper); t.ln = [pr.s, pr.o]; }
+      store.set('textLines', !!t.ln);
+    } else if (b.dataset.k) {
+      const r0 = textRule(t);
+      if (r0) t.ln = Number(b.dataset.k) > 1 ? [r0.s, r0.o, Number(b.dataset.k)] : [r0.s, r0.o];
+    } else if (b.dataset.lh) {
+      if (Math.abs(Number(b.dataset.lh) - TEXT_LH) < 0.001) delete t.lh; else t.lh = Number(b.dataset.lh);
+    } else if (b.dataset.step) {
+      const v = Math.round((textLh(t) + Number(b.dataset.step) * 0.05) * 100) / 100;
+      t.lh = Math.max(0.8, Math.min(3, v));
+      if (Math.abs(t.lh - TEXT_LH) < 0.001) delete t.lh;
+    }
+    styleEditor();
+    updateTextBar();
+    render();
+    editor.ed.focus();
+  });
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
+}
+
+// Papier oder Linienabstand geändert: Textfelder auf den Linien ziehen mit
+function textRuleChanged() {
+  const pr = paperRule(note.paper);
+  const fix = (t) => { const r = textRule(t); return r && (r.s !== pr.s || r.o !== pr.o) ? { ...t, ln: r.k ? [pr.s, pr.o, r.k] : [pr.s, pr.o] } : t; };
+  note.pages.forEach((p) => { if (p.strokes.some((x) => x.tool === 'text' && textRule(x))) p.strokes = p.strokes.map((x) => (x.tool === 'text' ? fix(x) : x)); });
+  if (editor && textRule(editor.t)) { editor.t = fix(editor.t); styleEditor(); }
 }
 
 function textBarAction(act, color) {
@@ -2250,6 +2388,7 @@ function updateTextBar() {
   bar.querySelector('[data-act="spell"]').classList.toggle('on', textSpell);
   bar.querySelector('[data-act="chem"]').classList.toggle('on', !!t.chem);
   bar.querySelector('[data-act="oz"]').hidden = !t.chem;
+  bar.querySelector('[data-act="lines"]').classList.toggle('on', !!textRule(t));
   let col = t.color;
   try { col = rgbHex(document.queryCommandValue('foreColor')) || t.color; } catch {}
   bar.querySelectorAll('.tb-color').forEach((x) => x.classList.toggle('on', x.dataset.color === col));
@@ -2286,7 +2425,7 @@ function commitEditor() {
   const text = parasText(paras);
   const { lvv: _v, lvb: _b, ...rest } = t;          // Abgleich-Kennungen (Live-Notizen) nicht speichern
   const item = { ...rest, paras, text };
-  if (existing && JSON.stringify([paras, t.size, t.w, t.bg, t.border]) === orig) {   // nichts geändert
+  if (existing && JSON.stringify([paras, t.size, t.w, t.bg, t.border, t.ln, t.lh]) === orig) {   // nichts geändert
     note.pages[page].strokes = editorWithSrc(e, e.src);
     drawPage(page);
     return;
@@ -3044,7 +3183,8 @@ $('#note-title').addEventListener('input', (e) => {
 
 // ---------- Notizen verwalten ----------
 function newNote() {
-  return { id: Date.now().toString(36), title: '', paper: store.get('notePaper', 'lines'), pages: [{ strokes: [] }], created: Date.now(), updated: Date.now() };
+  const sp = store.get('paperSp', null);
+  return { id: Date.now().toString(36), title: '', paper: store.get('notePaper', 'lines'), ...(sp && typeof sp === 'object' ? { sp: { ...sp } } : {}), pages: [{ strokes: [] }], created: Date.now(), updated: Date.now() };
 }
 
 async function openNote(n) {
@@ -3141,7 +3281,7 @@ function libDrawThumb(n, cv) {
     const page = n.pages[0] || { strokes: [] };
     ctx.save();
     ctx.setTransform(s, 0, 0, s, 0, 0);
-    drawPaper(ctx, n.paper, pgH(page), page.tpl, pgW(page));
+    drawPaper(ctx, n.paper, pgH(page), page.tpl, pgW(page), paperSp(n.paper, n));
     ctx.restore();
     const ink = () => { ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0); page.strokes.forEach((st) => drawStroke(ctx, st)); ctx.restore(); };
     if (page.bg && (page.bg.data || page.bg.ref)) {
@@ -3617,7 +3757,43 @@ $('#notes-dialog-new').addEventListener('click', () => {
 // ---------- Mehr-Menü ----------
 function renderPaper() {
   document.querySelectorAll('[data-paper]').forEach((b) => b.classList.toggle('active', b.dataset.paper === note.paper));
+  const row = $('#paper-sp'), k = note.paper;
+  row.hidden = !PAPER_SP[k];
+  if (row.hidden) return;
+  const d = PAPER_SP[k], inp = $('#paper-sp-in');
+  inp.min = String(Math.round(d.min / MM * 10) / 10);
+  inp.max = String(Math.round(d.max / MM * 10) / 10);
+  if (document.activeElement !== inp) inp.value = String(Math.round(paperSp(k) / MM * 10) / 10);
+  $('#paper-sp-def').disabled = !(note.sp && typeof note.sp[k] === 'number');
 }
+
+// Eigener Linienabstand (in mm) für das gewählte Papier – gilt für die Notiz und für neue Notizen
+function setPaperSp(mm) {
+  const k = note.paper, d = PAPER_SP[k];
+  if (!d) return;
+  const sp = { ...(note.sp || {}) };
+  if (mm == null) delete sp[k];
+  else {
+    const v = Math.max(d.min, Math.min(d.max, mm * MM));
+    if (Math.abs(v - d.def) < 0.05) delete sp[k]; else sp[k] = Math.round(v * 10) / 10;
+  }
+  if (Object.keys(sp).length) note.sp = sp; else delete note.sp;
+  store.set('paperSp', note.sp || null);
+  renderPaper();
+  textRuleChanged();
+  note.pages.forEach((_, i) => drawPage(i));
+  saveNote();
+}
+document.querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => {
+  const cur = paperSp(note.paper) / MM;
+  setPaperSp(Math.round((cur + Number(b.dataset.sp) * 0.5) * 2) / 2);
+}));
+$('#paper-sp-in').addEventListener('change', (e) => {
+  const v = parseFloat(String(e.target.value).replace(',', '.'));
+  if (Number.isFinite(v) && v > 0) setPaperSp(v); else renderPaper();
+});
+$('#paper-sp-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+$('#paper-sp-def').addEventListener('click', () => setPaperSp(null));
 
 function renderShapeToggle() {
   $('#shape-toggle').classList.toggle('active', shapeRecog);
@@ -3649,6 +3825,7 @@ document.querySelectorAll('[data-paper]').forEach((b) =>
     note.paper = b.dataset.paper;
     store.set('notePaper', note.paper);
     renderPaper();
+    textRuleChanged();
     note.pages.forEach((_, i) => drawPage(i));
     saveNote();
   })
@@ -3774,7 +3951,7 @@ const pdfColor = (hex) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 2),
 
 // PDF kennt hier nur JPEG: PNG-Bilder (aus Goodnotes) haben dafür eine JPEG-Fassung s.jpg
 const pdfImg = (s) => (imgType(s.data) === 'image/png' && s.jpg instanceof Uint8Array ? s.jpg : s.data);
-function buildPdf(pages, paper) {
+function buildPdf(pages, paper, sp) {
   const S = 595.28 / PAGE_W;              // A4-Breite in PDF-Punkten (Höhe je Seite)
   const objs = [];                        // Index 0 = Objekt 1
   const add = (body) => { objs.push(body); return objs.length; };
@@ -3804,12 +3981,12 @@ function buildPdf(pages, paper) {
     c += `q\n${S.toFixed(6)} 0 0 ${(-S).toFixed(6)} 0 ${H} cm\n1 J 1 j\n`;
     const tplOn = !page.bg && !!tplList(page.tpl);
     if (tplOn) c += tplPdf(page.tpl);
-    if (!page.bg && !page.plain && !tplOn) paperLines(paper, PH, pgW(page)).forEach(([color, w, cmds]) => {
+    if (!page.bg && !page.plain && !tplOn) paperLines(paper, PH, pgW(page), sp).forEach(([color, w, cmds]) => {
       c += `${pdfColor(color)} RG ${w} w\n${cmdsToPdf(cmds)}S\n`;
     });
     if (paper === 'dots' && !page.bg && !page.plain && !tplOn) {
       c += `${pdfColor('#b4b4bb')} rg\n`;
-      forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); }, PH, pgW(page));
+      forEachDot((x, y) => { const d = []; circleCmds(d, x, y, 1.4); c += cmdsToPdf(d); }, PH, pgW(page), sp);
       c += 'f\n';
     }
     page.strokes.forEach((s) => {
@@ -3958,7 +4135,7 @@ $('#note-export-pdf').addEventListener('click', () => {
   let pages = note.pages.filter((p) => p.strokes.length || p.bg || (p.notes && p.notes.length));
   if (!pages.length) pages = note.pages.slice(0, 1);
   if (snPdf !== 'off') pages = snExportPages(pages, snPdf !== 'marks');
-  const file = new File([buildPdf(pages, note.paper)], base + '.pdf', { type: 'application/pdf' });
+  const file = new File([buildPdf(pages, note.paper, paperSp(note.paper))], base + '.pdf', { type: 'application/pdf' });
   shareFiles([file], base);
 });
 
@@ -4714,7 +4891,7 @@ rulerEl.addEventListener('wheel', (e) => {     // Mausrad über dem Lineal = dre
 // (5 mm). Danach im Menü: 4 Quadranten / nur 1. Quadrant, 1 Einheit = 1 oder 2 Kästchen.
 let coordAction = null;
 const coordOpt = store.get('coordOpt', { quad: 4, unit: 2 });
-const snapGrid = (v) => Math.round(v / GRID_STEP) * GRID_STEP;
+const snapGrid = (v) => Math.round(v / gridStep()) * gridStep();
 
 function coordPoint(e, rect, i) {
   const U = pageWi(i);
@@ -4750,9 +4927,9 @@ function coordUp(e) {
   live.removeAttribute('stroke-dasharray');
   if (e.type === 'pointercancel') return;
   let r = { x0: Math.min(c.x0, c.x1), y0: Math.min(c.y0, c.y1), x1: Math.max(c.x0, c.x1), y1: Math.max(c.y0, c.y1) };
-  if (r.x1 - r.x0 < GRID_STEP * 4 || r.y1 - r.y0 < GRID_STEP * 4) {
+  if (r.x1 - r.x0 < gridStep() * 4 || r.y1 - r.y0 < gridStep() * 4) {
     // nur getippt: Standardgröße (16 × 16 Kästchen) um den Punkt
-    const h = GRID_STEP * 8;
+    const h = gridStep() * 8;
     r = { x0: c.x0 - h, y0: c.y0 - h, x1: c.x0 + h, y1: c.y0 + h };
   }
   // auf der Seite halten (an den Kästchen ausgerichtet)
@@ -4763,7 +4940,7 @@ function coordUp(e) {
 }
 
 function coordItems(r, opt) {
-  const G = GRID_STEP, U = G * opt.unit, color = PEN_COLORS[colorSel.pen], FS = 14;
+  const G = gridStep(), U = G * opt.unit, color = PEN_COLORS[colorSel.pen], FS = 14;
   let ox, oy;
   if (opt.quad === 1) { ox = r.x0 + G; oy = r.y1 - G; }
   else { ox = r.x0 + Math.round((r.x1 - r.x0) / 2 / U) * U; oy = r.y0 + Math.round((r.y1 - r.y0) / 2 / U) * U; }
@@ -6148,7 +6325,7 @@ async function poThumb(img, page) {
   poCanvas.width = W; poCanvas.height = H;
   const ctx = poCanvas.getContext('2d');
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawPaper(ctx, note.paper, pgH(page), page.tpl, pgW(page));
+  drawPaper(ctx, note.paper, pgH(page), page.tpl, pgW(page), paperSp(note.paper));
   if (bgImg) ctx.drawImage(bgImg, page.bg.x, page.bg.y, page.bg.width, page.bg.height);
   page.strokes.forEach((st) => drawStroke(ctx, st));
   img.src = poCanvas.toDataURL('image/jpeg', 0.8);
@@ -6591,7 +6768,7 @@ function graphMove(e) {
   g.moved = true;
   const cs = csOf(note.pages[d.page], d.cs);
   const U = pageWi(d.page), x = ((e.clientX - g.rect.left) / g.rect.width) * U, y = ((e.clientY - g.rect.top) / g.rect.width) * U;
-  const sx = cs.ox + Math.round((x - cs.ox) / GRID_STEP) * GRID_STEP, sy = cs.oy + Math.round((y - cs.oy) / GRID_STEP) * GRID_STEP;
+  const sx = cs.ox + Math.round((x - cs.ox) / gridStep()) * gridStep(), sy = cs.oy + Math.round((y - cs.oy) / gridStep()) * gridStep();
   const [ux, uy] = csToUnit(cs, sx, sy).map((v) => Math.round(v * 1000) / 1000);
   if (d.pts.some(([px], k) => k !== g.j && Math.abs(px - ux) < 1e-6)) return;   // ein y je x
   d.pts[g.j] = [ux, uy];
@@ -6631,7 +6808,7 @@ function graphUp(e) {
   if (graphDraft && (graphDraft.page !== t.page || graphDraft.cs !== cs.id)) return toast('Erst die aktuelle Kurve übernehmen oder abbrechen');
   if (!graphDraft) graphDraft = { page: t.page, cs: cs.id, pts: [], mode: graphMode, color: PEN_COLORS[colorSel.pen], size, opts: { ...graphOpts }, area: null };
   // auf die Kästchen einrasten
-  const sx = cs.ox + Math.round((t.x - cs.ox) / GRID_STEP) * GRID_STEP, sy = cs.oy + Math.round((t.y - cs.oy) / GRID_STEP) * GRID_STEP;
+  const sx = cs.ox + Math.round((t.x - cs.ox) / gridStep()) * gridStep(), sy = cs.oy + Math.round((t.y - cs.oy) / gridStep()) * gridStep();
   const [ux, uy] = csToUnit(cs, sx, sy).map((v) => Math.round(v * 1000) / 1000);
   graphDraft.pts = graphDraft.pts.filter(([x]) => Math.abs(x - ux) > 1e-6);   // eine Funktion: ein y je x
   graphDraft.pts.push([ux, uy]);

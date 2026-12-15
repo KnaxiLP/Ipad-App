@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.34.0-beta', date: '2026-12-15', title: 'Text genau auf den Linien',
+    neu: [
+      'Textfelder schreiben jetzt genau auf den Linien: auf liniertem, kariertem und Punkte-Papier sitzt jede Zeile auf einer Linie – beim Tippen und im fertigen Feld. Das Feld kommt auf die erste Linie unter dem Finger, beim Verschieben springt es von Linie zu Linie.',
+      'Eigener Linienabstand: im Notiz-Menü (…) unter „Papier“ den Abstand in Millimetern eingeben oder mit − / + ändern („Standard“ setzt zurück). Gilt für die Notiz, für neue Notizen, im PDF-Export und in geteilten Live-Notizen.',
+      'Zeilen-Knopf in der Text-Leiste: „Genau auf den Linien“ an/aus, Text auf jede, jede 2. oder jede 3. Linie – oder ohne Linien ein freier Zeilenabstand (1 bis 2 oder eigener Wert).',
+      'Kariert mit eigenem Abstand: das Koordinatensystem richtet sich nach den Kästchen.',
+    ],
+  },
+  {
     v: '11.33.3-beta', date: '2026-12-15', title: 'Hausaufgaben sehen wieder normal aus',
     fix: [
       'Hausaufgaben: Jede Aufgabe stand plötzlich in einem großen Kasten – die Handschrift-Werkzeuge hatten aus Versehen das Aussehen der Liste verändert. Behoben.',
