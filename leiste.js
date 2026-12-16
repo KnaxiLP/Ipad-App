@@ -5,7 +5,7 @@
 
 const TB_SECTIONS = [['undo', 'Rückgängig / Wiederholen'], ['tools', 'Werkzeuge'], ['favs', 'Favoriten', 'favs'], ['colors', 'Farben'], ['sizes', 'Größen'], ['zoom', 'Zoom', 'zoom'], ['finger', 'Finger-Knopf', 'finger']];
 const TB_TOOLS = [['ball', 'Kugelschreiber'], ['pen', 'Füller', 'pen'], ['brush', 'Pinsel', 'brush'], ['marker', 'Textmarker', 'marker'], ['eraser', 'Radierer'],
-  ['text', 'Text', 'text'], ['lasso', 'Lasso', 'lasso'], ['select', 'Auswahl-Pfeil', 'select'], ['laser', 'Laserpointer', 'laser'], ['image-insert', 'Bild einfügen', 'image'],
+  ['text', 'Text', 'text'], ['shapes', 'Formen', 'shapes'], ['lasso', 'Lasso', 'lasso'], ['select', 'Auswahl-Pfeil', 'select'], ['laser', 'Laserpointer', 'laser'], ['image-insert', 'Bild einfügen', 'image'],
   ['snote', 'Side Notes', 'snote'], ['math', 'Formel', 'math'], ['graph', 'Kurven-Werkzeug', 'graph'], ['coord', 'Koordinatensystem', 'coord'],
   ['ruler-toggle', 'Lineal', 'ruler'], ['shape-toggle', 'Formerkennung-Knopf', 'shape']];
 const TB_DEFAULT = { sections: TB_SECTIONS.map((x) => x[0]), tools: TB_TOOLS.map((x) => x[0]), groups: true, size: 'normal', align: 'center' };
@@ -13,7 +13,12 @@ let tbLayout = { ...TB_DEFAULT, ...(store.get('tbLayout', null) || {}) };
 // neue Bereiche/Werkzeuge aus späteren Versionen hinten anhängen
 for (const [id] of TB_SECTIONS) if (!tbLayout.sections.includes(id)) tbLayout.sections.push(id);
 tbLayout.sections = tbLayout.sections.filter((id) => TB_SECTIONS.some((x) => x[0] === id));
-for (const [id] of TB_TOOLS) if (!tbLayout.tools.includes(id)) tbLayout.tools.push(id);
+// neue Werkzeuge an ihren Platz (hinter das Werkzeug davor), nicht ans Ende
+TB_TOOLS.forEach(([id], k) => {
+  if (tbLayout.tools.includes(id)) return;
+  const prev = k > 0 ? tbLayout.tools.indexOf(TB_TOOLS[k - 1][0]) : -1;
+  if (prev >= 0) tbLayout.tools.splice(prev + 1, 0, id); else tbLayout.tools.push(id);
+});
 tbLayout.tools = tbLayout.tools.filter((id) => TB_TOOLS.some((x) => x[0] === id));
 
 const tbBtn = (k) => document.querySelector(`#toolbar [data-tool="${k}"]`) || document.getElementById(k);

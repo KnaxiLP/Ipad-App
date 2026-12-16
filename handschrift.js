@@ -277,8 +277,8 @@ function hwTryDraw() {
 function hwPad(ch) {
   const dlg = document.createElement('dialog');
   dlg.className = 'hwr-dlg hwr-pad-dlg';
-  dlg.innerHTML = '<div class="hwr-pad-head"><b class="hwr-ch"></b><span class="muted small-text">zwischen die Linien schreiben · Großbuchstaben bis zur oberen Linie</span></div><canvas class="hwr-pad"></canvas>' +
-    '<div class="st-actions"><button type="button" class="btn" data-x="clear">Neu</button><button type="button" class="btn" data-x="skip">Überspringen</button><span class="st-sp"></span><button type="button" class="btn" data-x="close">Fertig</button><button type="button" class="btn primary" data-x="save">Speichern →</button></div>';
+  dlg.innerHTML = '<div class="hwr-pad-head"><b class="hwr-ch"></b><span class="muted small-text" title="Kleinbuchstaben bis zur gestrichelten Linie, Großbuchstaben bis zur oberen">zwischen die Linien schreiben</span></div><canvas class="hwr-pad"></canvas>' +
+    '<div class="st-actions hwr-pad-act"><button type="button" class="btn small" data-x="clear">Neu</button><button type="button" class="btn small" data-x="skip">Weiter</button><span class="st-sp"></span><button type="button" class="btn small" data-x="close">Fertig</button><button type="button" class="btn small primary" data-x="save">Speichern →</button></div>';
   document.body.append(dlg);
   const cv = dlg.querySelector('canvas'), EM = 150, BASE = 190, W = 420, H = 260;
   cv.width = W * 2; cv.height = H * 2;

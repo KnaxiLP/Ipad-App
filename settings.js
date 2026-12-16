@@ -2,7 +2,7 @@
 // Alles an einer Stelle. Wird nach notes.js geladen und greift direkt auf deren Werte zu.
 const TOOLBAR_OPTIONAL = [
   ['#fav-group', 'favs', 'Stift-Favoriten'], ['[data-tool="pen"]', 'pen', 'Füller'], ['[data-tool="brush"]', 'brush', 'Pinsel'], ['[data-tool="laser"]', 'laser', 'Laserpointer'], ['[data-tool="marker"]', 'marker', 'Textmarker'],
-  ['[data-tool="text"]', 'text', 'Text'], ['[data-tool="lasso"]', 'lasso', 'Lasso'], ['[data-tool="select"]', 'select', 'Auswahl-Pfeil'],
+  ['[data-tool="text"]', 'text', 'Text'], ['[data-tool="shapes"]', 'shapes', 'Formen'], ['[data-tool="lasso"]', 'lasso', 'Lasso'], ['[data-tool="select"]', 'select', 'Auswahl-Pfeil'],
   ['#image-insert', 'image', 'Bild einfügen'], ['[data-tool="snote"]', 'snote', 'Side Notes'], ['[data-tool="math"]', 'math', 'Formel'],
   ['[data-tool="coord"]', 'coord', 'Koordinatensystem'], ['[data-tool="graph"]', 'graph', 'Kurven-Werkzeug'], ['#ruler-toggle', 'ruler', 'Lineal'], ['#shape-toggle', 'shape', 'Formerkennung-Knopf'],
   ['.zoom-group', 'zoom', 'Zoom-Knöpfe'], ['#finger-toggle', 'finger', 'Finger-Knopf']

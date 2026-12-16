@@ -5,6 +5,19 @@
 
 const CHANGELOG = [
   {
+    v: '11.36.0-beta', date: '2026-12-16', title: 'Form-Werkzeug und ruhigeres Scrollen & Zoomen',
+    neu: [
+      'Neues Werkzeug „Formen“ (neben Text): Linie, Pfeil, Doppelpfeil, Rechteck, Ellipse/Kreis, Dreieck, rechtwinkliges Dreieck, Raute und Stern einfach aufziehen – in Stiftfarbe und -stärke. Linien rasten bei 0°, 45° und 90° ein, fast quadratische Formen werden zu Quadrat bzw. Kreis. Welche Form, wählst du über den Knopf neben den Farben.',
+      'Formen sind normale Striche: radieren, mit dem Lasso verschieben und skalieren, Rückgängig, PDF und Live-Notizen funktionieren wie gewohnt.',
+    ],
+    fix: [
+      'Scrollen direkt nach dem Schreiben geht jetzt: Der schwebende Apple Pencil sperrte den Finger, solange man den Stift in der Hand hielt. Die Handballen-Sperre nach dem Schreiben ist außerdem kürzer (Normal).',
+      '„Geisterfinger“: Wurde ein Finger über der Werkzeugleiste losgelassen, während die Hand auflag, merkte sich Orbit ihn weiter – danach scrollte und zoomte es sprunghaft. Behoben.',
+      'Zoom springt nicht mehr: Handballen + Finger beim Ansetzen zum Schreiben zoomen nicht mehr, ein laufendes Zoomen ist fertig, bevor der Stift schreibt, und mit zwei Fingern wird nicht mehr doppelt gescrollt.',
+      'Meine Handschrift: Das Schreibfeld ist deutlich kleiner.',
+    ],
+  },
+  {
     v: '11.35.0-beta', date: '2026-12-16', title: 'Wiederherstellen mit Vorschau',
     neu: [
       'Sicherung laden und Cloud-Versionen („Ansehen“) zeigen jetzt erst eine Vorschau: alle Notizen der Sicherung mit ihren Seiten, dazu Aufgaben, Schulaufgaben, Noten, Ordner, Python-Programme, Startseite und Einstellungen.',

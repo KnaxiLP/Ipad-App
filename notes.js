@@ -2477,9 +2477,15 @@ let pan = null;
 // werden Berührungen komplett ignoriert – sie scrollen nicht und zeichnen nicht.
 let lastPenTime = 0;
 // Handballen-Erkennung: [Sperrzeit nach dem Stift in ms, Auflagefläche ab der es eine Hand ist]
-const PALM_LEVELS = { off: [0, 9999], normal: [700, 45], strong: [1200, 30] };
+const PALM_LEVELS = { off: [0, 9999], normal: [450, 45], strong: [1200, 30] };
 let [PALM_MS, PALM_SIZE] = PALM_LEVELS[store.get('palm', 'normal')] || PALM_LEVELS.normal;
-const penNear = () => (active && active.pointerType === 'pen') || performance.now() - lastPenTime < PALM_MS;
+// Schwebender Stift (Pencil-Hover) zählt nur, solange er gerade wirklich schwebt – sonst sperrte er
+// das Scrollen mit dem Finger, solange man den Stift in der Hand hält.
+let lastPenHover = 0, lastPalmAt = 0;
+const PEN_HOVER_MS = 120;
+const penNear = () => (active && active.pointerType === 'pen') || performance.now() - lastPenTime < PALM_MS || performance.now() - lastPenHover < PEN_HOVER_MS;
+// Stift-Bewegung: berührt er (Druck/Taste) → Schreiben, sonst nur Schweben
+const notePenMove = (e) => { if (e.buttons || e.pressure > 0) lastPenTime = performance.now(); else lastPenHover = performance.now(); };
 const isPalm = (e) => e.width > PALM_SIZE || e.height > PALM_SIZE;
 let pinch = null;
 let inertia = null;
@@ -2614,6 +2620,7 @@ function onDown(e) {
 
   if (e.pointerType === 'pen') {
     lastPenTime = performance.now();
+    if (zoomPrev || gestureStart != null) { gestureStart = null; endZoomPreview(); }   // Zoom fertig, bevor geschrieben wird
     if (fingerDraw) setFingerDraw(false, true);
     if (active && active.pointerType === 'touch') cancelActive();       // Handballen war zuerst da
     else if (active && active.pointerType === 'pen') finishActive(true);    // "Loslassen" ging verloren
@@ -2625,8 +2632,8 @@ function onDown(e) {
     // Berührung abgebrochen, das Blatt wurde neu aufgebaut …) – sonst zählt jeder echte Finger als
     // zweiter, und Scrollen bzw. Schreiben geht nicht mehr.
     if (e.isPrimary) clearGhostTouches();
-    if (penNear() || isPalm(e)) return;   // Handballen
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (penNear() || isPalm(e)) { lastPalmAt = performance.now(); return; }   // Handballen
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
     stopInertia();
     if (touches.size >= 2) {
       // Zwei Finger = scrollen/zoomen: angefangenen Finger-Strich verwerfen
@@ -2655,6 +2662,7 @@ function onDown(e) {
   if (tool === 'select') return;
   if (tool === 'lasso') return lassoDown(e, canvas);
   if (tool === 'coord') return coordDown(e, canvas);
+  if (tool === 'shapes' && typeof shapeToolDown === 'function') return shapeToolDown(e, canvas);
   if (tool === 'math') return mathDown(e, canvas);
   if (tool === 'graph') return graphDown(e, canvas);
   if (tool === 'snote') return snDown(e, canvas);
@@ -2721,13 +2729,15 @@ function onDown(e) {
 }
 
 function onMove(e) {
-  if (e.pointerType === 'pen') lastPenTime = performance.now();   // auch schwebender Stift zählt
+  if (e.pointerType === 'pen') notePenMove(e);   // schwebender Stift zählt nur kurz
   if (snTap) snTapMove(e);
   if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
     const t = touches.get(e.pointerId);
     t.x = e.clientX;
     t.y = e.clientY;
-    if (pan && (touches.size >= 2 || (!fingerDraw && !IS_IOS))) {
+    // iPad: Mit zwei Fingern (und ohne „Finger zeichnet“ auch mit einem) scrollt Safari selbst –
+    // die App schob bisher zusätzlich, dann sprang die Seite.
+    if (pan && (IS_IOS ? fingerDraw && touches.size >= 2 : touches.size >= 2 || !fingerDraw)) {
       const c = avgTouch();
       if (pinch && touches.size >= 2) {
         const r = pagesBox.getBoundingClientRect();
@@ -2745,6 +2755,7 @@ function onMove(e) {
   if (textAction && e.pointerId === textAction.id) return textMove(e);
   if (lasso && e.pointerId === lasso.id) return lassoMove(e);
   if (coordAction && e.pointerId === coordAction.id) return coordMove(e);
+  if (window.shapeAct && e.pointerId === window.shapeAct.id) return shapeToolMove(e);
   if (graphDrag && e.pointerId === graphDrag.id) return graphMove(e);
   if (snAction && e.pointerId === snAction.id) return snMove(e);
   if (!active || e.pointerId !== active.id) return;
@@ -2803,6 +2814,25 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && tou
 document.addEventListener('touchend', (e) => { if (!e.touches.length && touches.size) { touches.clear(); pan = null; if (pinch) endZoomPreview(); pinch = null; } }, true);
 document.addEventListener('touchcancel', (e) => { if (!e.touches.length && touches.size) { touches.clear(); pan = null; if (pinch) endZoomPreview(); pinch = null; } }, true);
 
+// Finger außerhalb des Seitenbereichs losgelassen (Werkzeugleiste, Rand …): pagesBox erfährt es
+// nicht. Liegt dabei noch der Handballen auf, blieb der Finger bisher als „Geisterfinger“ gespeichert –
+// dann zählte der nächste echte Finger als zweiter und das Scrollen spielte verrückt.
+const forgetTouch = (e) => {
+  if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+  touches.delete(e.pointerId);
+  if (pinch && touches.size < 2) { endZoomPreview(); pinch = null; }
+  if (!touches.size) pan = null;
+};
+window.addEventListener('pointerup', forgetTouch);
+window.addEventListener('pointercancel', forgetTouch);
+// Sicherheitsnetz: ein Eintrag ohne Bewegung seit langer Zeit, obwohl der Browser weniger Finger kennt
+document.addEventListener('touchstart', (e) => {
+  if (touches.size <= e.touches.length) return;
+  const now = performance.now();
+  for (const [id, t] of touches) if (now - (t.t || 0) > 150) touches.delete(id);   // eben erst aufgesetzte bleiben
+  if (touches.size < 2) { pan = null; if (pinch) endZoomPreview(); pinch = null; }
+}, true);
+
 function onUp(e) {
   if (e.pointerType === 'pen') lastPenTime = performance.now();
   if (textTap && textTapUp(e)) {
@@ -2825,6 +2855,7 @@ function onUp(e) {
   if (textAction && e.pointerId === textAction.id) return textUp(e);
   if (lasso && e.pointerId === lasso.id) return lassoUp(e);
   if (coordAction && e.pointerId === coordAction.id) return coordUp(e);
+  if (window.shapeAct && e.pointerId === window.shapeAct.id) return shapeToolUp(e);
   if (mathTap && e.pointerId === mathTap.id) return mathUp(e);
   if (graphTap && e.pointerId === graphTap.id) return graphUp(e);
   if (graphDrag && e.pointerId === graphDrag.id) return graphUpDrag(e);
@@ -2974,12 +3005,16 @@ function endZoomPreview(commit = true) {
 let gestureStart = null;
 pagesBox.addEventListener('gesturestart', (e) => {
   e.preventDefault();
+  // Handballen + Finger (oder zwei Auflagen des Ballens) sind für Safari auch eine Zoom-Geste –
+  // beim Ansetzen zum Schreiben sprang dann der Zoom. Kurz nach/bei Stift oder Ballen: ignorieren.
+  if (penNear() || performance.now() - lastPalmAt < 600) { gestureStart = null; return; }
   gestureStart = zoom;
   if (active && active.pointerType === 'touch') cancelActive();
 });
 pagesBox.addEventListener('gesturechange', (e) => {
   e.preventDefault();
   if (gestureStart == null) return;
+  if (active && active.pointerType === 'pen') { gestureStart = null; endZoomPreview(); return; }
   const r = pagesBox.getBoundingClientRect();
   zoomPreview(gestureStart * e.scale, e.clientX - r.left, e.clientY - r.top);
 });
@@ -3062,6 +3097,7 @@ function renderColors() {
     g.append(only);
     return;
   }
+  if (tool === 'shapes' && typeof shapeKindButtons === 'function') shapeKindButtons(g);   // Formen-Auswahl vor den Farben
   const key = tool === 'marker' ? 'marker' : 'pen';
   const list = key === 'marker' ? MARKER_COLORS : PEN_COLORS;
   list.forEach((c, i) => {
@@ -5973,7 +6009,7 @@ $('#snp-text').addEventListener('blur', () => { clearTimeout(snTextTimer); if (s
     snRenderInk();
   });
   svg.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'pen') lastPenTime = performance.now();
+    if (e.pointerType === 'pen') notePenMove(e);
     const a = snInkAct;
     if (!a || e.pointerId !== a.id) return;
     e.preventDefault();
