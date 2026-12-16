@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.35.0-beta', date: '2026-12-16', title: 'Wiederherstellen mit Vorschau',
+    neu: [
+      'Sicherung laden und Cloud-Versionen („Ansehen“) zeigen jetzt erst eine Vorschau: alle Notizen der Sicherung mit ihren Seiten, dazu Aufgaben, Schulaufgaben, Noten, Ordner, Python-Programme, Startseite und Einstellungen.',
+      'Nur zurückholen, was du brauchst: einzelne Notizen und Bereiche ankreuzen – alles andere auf dem Gerät bleibt, wie es ist. „Alles laden …“ geht weiterhin.',
+      'Jede Notiz zeigt, ob sie auf dem Gerät fehlt, gleich, älter oder neuer ist. Gibt es sie schon, kommt die alte Fassung als Kopie daneben („… (Stand 12.12.)“) – oder ersetzt sie, wenn du das wählst.',
+      'Fehlt der Ordner einer Notiz, kommt er mit. Seitenbilder (PDF-Seiten) werden in der Vorschau angezeigt und mit zurückgeholt.',
+    ],
+  },
+  {
     v: '11.34.1-beta', date: '2026-12-15', title: 'Verschobene Textfelder bleiben, wo sie hin sollen',
     fix: [
       'Textfeld geöffnet, am Rahmen verschoben und wieder geschlossen: Es sprang zurück an die alte Stelle, wenn am Text nichts geändert wurde. Behoben.',

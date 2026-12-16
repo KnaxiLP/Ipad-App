@@ -260,12 +260,12 @@ async function cloudSync(manual = false, force = false) {
 }
 
 // ---------- Wiederherstellen ----------
-async function cloudRestore(snap) {
+async function cloudRestore(snap, asked = false) {
   let man;
   try { man = await cGet(snap.manifest); } catch (err) { return toast('Version nicht lesbar: ' + err.message); }
   const when = new Date(snap.created).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const list = man.notes.map((n) => '– ' + (n.title || '(ohne Titel)')).slice(0, 12).join('\n') + (man.notes.length > 12 ? `\n… und ${man.notes.length - 12} weitere` : '');
-  if (!confirm(`Version vom ${when} (${snap.device || 'Gerät'}) laden?\n\n${man.notes.length} Notizen:\n${list}\n\nNotizen aus der Cloud werden hinzugefügt bzw. ersetzt – deine anderen Notizen auf diesem Gerät bleiben erhalten.\nEinstellungen, Noten, Aufgaben usw. werden durch die aus der Cloud ersetzt.`)) return;
+  if (!asked && !confirm(`Version vom ${when} (${snap.device || 'Gerät'}) laden?\n\n${man.notes.length} Notizen:\n${list}\n\nNotizen aus der Cloud werden hinzugefügt bzw. ersetzt – deine anderen Notizen auf diesem Gerät bleiben erhalten.\nEinstellungen, Noten, Aufgaben usw. werden durch die aus der Cloud ersetzt.`)) return;
   cloudBusy = true;
   const total = man.notes.length + man.blobs.length + 1;
   let done = 0;
@@ -429,7 +429,7 @@ async function cloudLoadVersions() {
     ul.innerHTML = info.snapshots.map((s, i) => {
       const d = new Date(s.created).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       return `<li><div><span><b>${d}</b>${i === 0 ? '<span class="cloud-tag">neueste</span>' : ''}</span><span class="muted small-text">${untisEsc(s.device || 'Gerät')} · ${s.notes === 1 ? '1 Notiz' : s.notes + ' Notizen'} · ${mb(s.size)}</span></div>` +
-        `<button type="button" class="btn small" data-crestore="${i}">Laden</button></li>`;
+        `<button type="button" class="btn small" data-crestore="${i}">Ansehen</button></li>`;
     }).join('') || '<li class="muted">Noch keine Version in der Cloud</li>';
   } catch (err) { ul.innerHTML = `<li class="danger-text">${untisEsc(err.message)}</li>`; used.textContent = ''; }
 }
@@ -463,6 +463,16 @@ async function cloudDlgClick(e) {
     const snap = cloudCtx.info.snapshots[+restore];
     if (!snap) return;
     t.disabled = true;
+    // Versionsliste: erst ansehen, einzelne Notizen/Bereiche wählen. „Auf dieses Gerät holen“ (neues Gerät): alles.
+    if (t.dataset.crestore !== undefined && typeof rpOpen === 'function') {
+      try {
+        const man = await cGet(snap.manifest);
+        cloudDlg.close();
+        await rpOpen(rpFromCloud(snap, man));
+      } catch (err) { toast('Version nicht lesbar: ' + err.message); }
+      t.disabled = false;
+      return;
+    }
     await cloudRestore(snap);
     t.disabled = false;
   }
