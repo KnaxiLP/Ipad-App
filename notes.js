@@ -2477,11 +2477,12 @@ let pan = null;
 // werden Berührungen komplett ignoriert – sie scrollen nicht und zeichnen nicht.
 let lastPenTime = 0;
 // Handballen-Erkennung: [Sperrzeit nach dem Stift in ms, Auflagefläche ab der es eine Hand ist]
-const PALM_LEVELS = { off: [0, 9999], normal: [450, 45], strong: [1200, 30] };
+// Auflagefläche: Das iPad meldet bei Fingern oft 40–60 px (je nach Finger und Gerät) – ein Ballen ist deutlich größer.
+const PALM_LEVELS = { off: [0, 9999], normal: [450, 80], strong: [1200, 60] };
 let [PALM_MS, PALM_SIZE] = PALM_LEVELS[store.get('palm', 'normal')] || PALM_LEVELS.normal;
 // Schwebender Stift (Pencil-Hover) zählt nur, solange er gerade wirklich schwebt – sonst sperrte er
 // das Scrollen mit dem Finger, solange man den Stift in der Hand hält.
-let lastPenHover = 0, lastPalmAt = 0;
+let lastPenHover = 0, lastPalmAt = 0, lastTouchSize = null;
 const PEN_HOVER_MS = 120;
 const penNear = () => (active && active.pointerType === 'pen') || performance.now() - lastPenTime < PALM_MS || performance.now() - lastPenHover < PEN_HOVER_MS;
 // Stift-Bewegung: berührt er (Druck/Taste) → Schreiben, sonst nur Schweben
@@ -2632,7 +2633,9 @@ function onDown(e) {
     // Berührung abgebrochen, das Blatt wurde neu aufgebaut …) – sonst zählt jeder echte Finger als
     // zweiter, und Scrollen bzw. Schreiben geht nicht mehr.
     if (e.isPrimary) clearGhostTouches();
-    if (penNear() || isPalm(e)) { lastPalmAt = performance.now(); return; }   // Handballen
+    lastTouchSize = [Math.round(e.width), Math.round(e.height)];
+    if (penNear()) { lastPalmAt = performance.now(); return; }   // Hand beim Schreiben
+    if (isPalm(e)) return;                                        // große Auflage = Handballen
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
     stopInertia();
     if (touches.size >= 2) {
@@ -2652,7 +2655,7 @@ function onDown(e) {
       return;
     }
     // große Auflagefläche = Handballen, nicht zeichnen
-    if (e.width > 40 || e.height > 40) return;
+    if (isPalm(e)) return;
   }
   if (active) return;
   // Radiergummi-Ende oder Seitentaste am Stift (z. B. Surface Pen) = Radierer

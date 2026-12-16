@@ -198,7 +198,7 @@ function tbCrowded() {
   if (Math.max(...tops) - Math.min(...tops) > 8) return true;              // umgebrochen
   const cs = getComputedStyle(bar);
   const need = kids.reduce((s, el) => s + el.offsetWidth, 0) + (kids.length - 1) * 2 + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  return need > bar.clientWidth * 0.92;                                      // oder ganz knapp
+  return need > bar.clientWidth * 0.8;                                       // oder schon recht voll
 }
 function tbFit() {
   const mode = tbLayout.colors || 'auto';

@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.37.1-beta', date: '2026-12-16', title: 'Zoomen mit zwei Fingern geht wieder',
+    fix: [
+      'Zoomen: Auf manchen iPads meldet Safari Finger mit großer Auflagefläche – Orbit hielt sie für den Handballen und hat das Zoomen ignoriert. Jetzt zählt ein Finger erst bei deutlich größerer Fläche als Handballen, und das Zoomen wird nur noch gesperrt, wenn gerade der Stift im Spiel ist.',
+      'Farbe & Stärke legen sich jetzt schon früher zu einem Knopf zusammen, wenn die Leiste voll wird.',
+      'Eingabe-Anzeige (Entwickler): zeigt jetzt auch die gemessene Fingergröße.',
+    ],
+  },
+  {
     v: '11.37.0-beta', date: '2026-12-16', title: 'Aufgeräumte Leiste und Scrollen ohne Hänger',
     neu: [
       'Farbe & Stärke in einem Knopf: Wird die Werkzeugleiste zu voll, zeigt sie statt der Farbpunkte und Stärken nur noch einen Knopf (Farbpunkt mit Stärke darin). Antippen öffnet Farben und Stärken, „Mehr …“ das große Farb-Panel. Einstellbar unter Werkzeugleiste → „Farben & Stärke“: Automatisch, Einzeln oder Zusammen.',
