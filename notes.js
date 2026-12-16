@@ -2478,7 +2478,7 @@ let pan = null;
 let lastPenTime = 0;
 // Handballen-Erkennung: [Sperrzeit nach dem Stift in ms, Auflagefläche ab der es eine Hand ist]
 // Auflagefläche: Das iPad meldet bei Fingern oft 40–60 px (je nach Finger und Gerät) – ein Ballen ist deutlich größer.
-const PALM_LEVELS = { off: [0, 9999], normal: [450, 80], strong: [1200, 60] };
+const PALM_LEVELS = { off: [0, 9999], normal: [500, 110], strong: [1200, 80] };
 let [PALM_MS, PALM_SIZE] = PALM_LEVELS[store.get('palm', 'normal')] || PALM_LEVELS.normal;
 // Schwebender Stift (Pencil-Hover) zählt nur, solange er gerade wirklich schwebt – sonst sperrte er
 // das Scrollen mit dem Finger, solange man den Stift in der Hand hält.
@@ -2491,12 +2491,13 @@ const penNear = () => (active && active.pointerType === 'pen') || performance.no
 const PEN_LIFT_MS = 150;
 function touchIsPalm(w, h) {
   if (active && active.pointerType === 'pen') return true;
+  if (!PALM_MS) return false;                 // Handballen-Erkennung aus
   const now = performance.now(), big = Math.max(w || 0, h || 0);
   if (now - lastPenTime < PEN_LIFT_MS) return true;
-  if (big >= PALM_SIZE) return true;
-  // Größe unbekannt (älteres Gerät/Browser): wie bisher die Sperrzeit nach dem Stift
-  if (!big && (now - lastPenTime < PALM_MS || now - lastPenHover < PEN_HOVER_MS)) return true;
-  return false;
+  // Nur rund ums Schreiben kann es die Hand sein. Ohne Stift in der Nähe ist jede Berührung ein
+  // Finger – das iPad meldet denselben Finger mal mit 60, mal mit 85 px Fläche.
+  if (now - lastPenTime >= PALM_MS && now - lastPenHover >= PEN_HOVER_MS) return false;
+  return !big || big >= PALM_SIZE;    // Größe unbekannt → sicherheitshalber Ballen
 }
 // Stift-Bewegung: berührt er (Druck/Taste) → Schreiben, sonst nur Schweben
 const notePenMove = (e) => { if (e.buttons || e.pressure > 0) lastPenTime = performance.now(); else lastPenHover = performance.now(); };
@@ -2756,14 +2757,14 @@ function onMove(e) {
     // die App schob bisher zusätzlich, dann sprang die Seite.
     if (pan && (IS_IOS ? fingerDraw && touches.size >= 2 : touches.size >= 2 || !fingerDraw)) {
       const c = avgTouch();
-      if (pinch && touches.size >= 2) {
-        const r = pagesBox.getBoundingClientRect();
-        zoomPreview(pinch.zoom * touchDist() / pinch.dist, c.x - r.left, c.y - r.top);
-      }
       const now = performance.now(), dt = Math.max(1, now - pan.t);
       const dx = c.x - pan.x, dy = c.y - pan.y;
+      // Ursprung der Vorschau vor dem Verschieben festlegen, die Vorschau danach (mit der neuen Lage) setzen
+      const r = pinch && touches.size >= 2 && !zoomPrev ? pagesBox.getBoundingClientRect() : null;
+      if (r) zoomPreview(pinch.zoom * touchDist() / pinch.dist, c.x - r.left, c.y - r.top);
       pagesBox.scrollLeft -= dx;
       pagesBox.scrollTop -= dy;
+      if (pinch && touches.size >= 2) zoomPreview(pinch.zoom * touchDist() / pinch.dist);
       // Geschwindigkeit für den Schwung merken (geglättet)
       pan = { ...c, vx: pan.vx * 0.6 + (dx / dt) * 0.4, vy: pan.vy * 0.6 + (dy / dt) * 0.4, t: now };
       return;
@@ -2963,9 +2964,12 @@ const ZOOM_MIN = 0.5, ZOOM_MAX = 4;
 let zoom = 1;
 
 // Breite der Seiten aus Zoom und Side-Notes-Spalte – an genau einer Stelle
+// Alles im Seitenbereich wächst genau mit dem Zoom – auch Rand und Abstände zwischen den Seiten
+// (CSS-Variable --z). So sieht das Ergebnis genau so aus wie die Vorschau während der Geste.
 function applyZoomLayout() {
+  pagesInner.style.setProperty('--z', zoom);
   pagesInner.style.width = zoom * 100 + '%';
-  pagesInner.style.maxWidth = 900 * zoom + (pagesInner.classList.contains('sn-cols') ? 300 : 0) + 'px';
+  pagesInner.style.maxWidth = (900 + (pagesInner.classList.contains('sn-cols') ? 300 : 0)) * zoom + 'px';
 }
 
 // Punkt (cx, cy im Seitenbereich) → welche Seite, wo auf ihr (0…1). Abstände zwischen den
@@ -2983,18 +2987,23 @@ function zoomAnchor(cx, cy) {
 
 function setZoom(z, cx, cy) {
   endZoomPreview(false);
-  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-  if (Math.abs(z - zoom) < 0.001) return;
   // Punkt unter den Fingern (cx, cy) soll beim Zoomen an derselben Stelle bleiben
   if (cx == null) { cx = pagesBox.clientWidth / 2; cy = pagesBox.clientHeight / 2; }
-  const anchor = zoomAnchor(cx, cy);
+  const [il, it] = innerOffset();
+  zoomTo(z, pagesBox.scrollLeft + cx - il, pagesBox.scrollTop + cy - it, cx, cy);
+}
+// Zoom setzen und den Inhaltspunkt (ox, oy) – in Koordinaten des Seitenbereichs beim alten Zoom –
+// an die Stelle (cx, cy) im sichtbaren Bereich legen. Weil alles genau mit dem Zoom wächst, liegt
+// der Punkt danach bei (ox, oy) × neu/alt. Ränder begrenzt der Browser selbst.
+function zoomTo(z, ox, oy, cx, cy) {
+  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+  if (Math.abs(z - zoom) < 0.001) return;
+  const k = z / zoom;
   zoom = z;
   applyZoomLayout();
-  if (anchor) {
-    const box = pagesBox.getBoundingClientRect(), r = pageEls[anchor.i].wrap.getBoundingClientRect();
-    pagesBox.scrollLeft += r.left - box.left + anchor.fx * r.width - cx;
-    pagesBox.scrollTop += r.top - box.top + anchor.fy * r.height - cy;
-  }
+  const [il, it] = innerOffset();
+  pagesBox.scrollLeft = il + ox * k - cx;
+  pagesBox.scrollTop = it + oy * k - cy;
   $('#zoom-label').textContent = Math.round(zoom * 100) + '%';
   if (typeof ruler !== 'undefined' && ruler) requestAnimationFrame(renderRuler);
   requestAnimationFrame(snRenderColumns);
@@ -3013,26 +3022,55 @@ function zoomPreview(z, cx, cy) {
   if (!zoomPrev) {
     const [il, it] = innerOffset();
     const ox = pagesBox.scrollLeft + cx - il, oy = pagesBox.scrollTop + cy - it;
-    zoomPrev = { ox, oy };
+    // Ausmaße ohne Vorschau: Breite/Höhe des Seitenbereichs, wie weit Seiten rechts darüber
+    // hinausragen (Whiteboard), und was darunter fest stehen bleibt (Knopf „Seite hinzufügen“)
+    const ir = pagesInner.getBoundingClientRect();
+    let cw = ir.width;
+    pageEls.forEach((pe) => { cw = Math.max(cw, pe.wrap.getBoundingClientRect().right - ir.left); if (pe.col && pe.col.firstChild) cw = Math.max(cw, pe.col.getBoundingClientRect().right - ir.left); });
+    zoomPrev = { ox, oy, il, it, w: ir.width, cw, h: ir.height, below: Math.max(0, pagesBox.scrollHeight - (it + ir.height)) };
     pagesInner.style.transformOrigin = `${ox}px ${oy}px`;
     pagesInner.style.willChange = 'transform';
     if (fastInk) clearFastInk();
   }
-  zoomPrev.z = z;
-  pagesInner.style.transform = `scale(${z / zoom})`;
+  const P = zoomPrev;
+  P.z = z;
+  // Wie sähe es nach dem Übernehmen aus? Der Ursprung bleibt unter den Fingern – außer die Ansicht
+  // stößt an einen Rand (oder die Seite wird schmaler als der Bildschirm und rückt in die Mitte).
+  // Genau das zeigt die Vorschau schon jetzt, damit beim Loslassen nichts springt.
+  const k = z / zoom, bw = pagesBox.clientWidth, bh = pagesBox.clientHeight;
+  const fx = P.il + P.ox - pagesBox.scrollLeft, fy = P.it + P.oy - pagesBox.scrollTop;   // Ursprung im Seitenbereich
+  const L = Math.max(0, (bw - P.w * k) / 2);
+  const maxX = Math.max(0, L + P.cw * k - bw), maxY = Math.max(0, P.it + P.h * k + P.below - bh);
+  const wantX = L + P.ox * k - fx, wantY = P.it + P.oy * k - fy;
+  const dx = wantX - Math.min(maxX, Math.max(0, wantX)), dy = wantY - Math.min(maxY, Math.max(0, wantY));
+  P.dx = dx; P.dy = dy;
+  pagesInner.style.transform = `translate(${dx}px, ${dy}px) scale(${k})`;
   $('#zoom-label').textContent = Math.round(z * 100) + '%';
 }
 function endZoomPreview(commit = true) {
   const p = zoomPrev;
   if (!p) return;
   zoomPrev = null;
+  // Der Ursprung blieb während der Geste an seiner Bildschirmstelle → dort festhalten. Erst merken,
+  // dann die Vorschau entfernen: Ohne sie wird der scrollbare Bereich kleiner, und der Browser
+  // setzt die Scroll-Lage sofort zurück.
+  const cx = p.il + p.ox - pagesBox.scrollLeft, cy = p.it + p.oy - pagesBox.scrollTop;
   pagesInner.style.transform = '';
   pagesInner.style.willChange = '';
   if (!commit || p.z == null) return;
-  // Der Ursprung blieb während der Geste an seiner Bildschirmstelle → dort festhalten
-  const [il, it] = innerOffset();
-  setZoom(p.z, p.ox + il - pagesBox.scrollLeft, p.oy + it - pagesBox.scrollTop);
+  // iPad: Safaris Nachlauf (Schwung vom Zwei-Finger-Ziehen) würde die neue Lage gleich wieder
+  // überschreiben – einen Moment lang anhalten
+  if (IS_IOS) pagesBox.style.overflow = 'hidden';
+  zoomTo(p.z, p.ox, p.oy, cx, cy);
+  if (IS_IOS) {
+    const sl = pagesBox.scrollLeft, st = pagesBox.scrollTop;
+    requestAnimationFrame(() => { pagesBox.style.overflow = ''; pagesBox.scrollLeft = sl; pagesBox.scrollTop = st; });
+  }
 }
+
+// Scrollt der Browser während der Vorschau (Safari mit zwei Fingern), Randausgleich gleich anpassen –
+// sonst zeigt die Vorschau am Rand kurz eine andere Lage als das Ergebnis
+pagesBox.addEventListener('scroll', () => { if (zoomPrev && zoomPrev.z != null) zoomPreview(zoomPrev.z); }, { passive: true });
 
 // Pinch-Geste mit zwei Fingern (Safari auf dem iPad)
 let gestureStart = null;

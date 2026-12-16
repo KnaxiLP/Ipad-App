@@ -355,8 +355,8 @@ html:has(body[data-view="notes"]), body[data-view="notes"] { background: var(--b
   overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom);
   overflow-anchor: none;   /* Neuzeichnen beim Radieren soll die Seite nicht verschieben */
 }
-.pages-inner { width: 100%; max-width: 900px; margin: 0 auto; padding: 20px 20px 0; box-sizing: border-box; }
-.page-row { position: relative; margin-bottom: 20px; }
+.pages-inner { width: 100%; max-width: 900px; margin: 0 auto; padding: calc(20px * var(--z, 1)) calc(20px * var(--z, 1)) 0; box-sizing: border-box; display: flow-root; }
+.page-row { position: relative; margin-bottom: calc(20px * var(--z, 1)); }
 .page {
   position: relative; width: 100%; aspect-ratio: 1000 / 1414;
   background: #fff; border-radius: 2px; overflow: hidden;
@@ -727,7 +727,7 @@ body[data-note-tool="math"] .pages .page-live { cursor: copy; }
 .toolbar .tool.mk-straight { width: 30px; }
 /* ---------- Side Notes ---------- */
 .sn-badge { cursor: pointer; }
-.pages-inner.sn-cols { padding-right: 300px; max-width: 1200px; }
+.pages-inner.sn-cols { padding-right: calc(300px * var(--z, 1)); max-width: 1200px; }
 .sn-col { position: absolute; top: 0; left: calc(100% + 14px); width: 270px; height: 100%; }
 .sn-col:empty { display: none; }
 .sn-card, .sn-pop {

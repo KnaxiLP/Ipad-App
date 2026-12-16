@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.37.3-beta', date: '2026-12-16', title: 'Zoomen springt nicht mehr',
+    fix: [
+      'Zoomen springt nicht mehr: Beim Loslassen sprang die Ansicht bisher oft um viele Zentimeter (vor allem beim schnellen Zoomen, am Seitenanfang/-ende und beim Rauszoomen). Jetzt bleibt genau das stehen, was man beim Zoomen sieht – in über 1000 Test-Gesten höchstens 1 Pixel Abweichung, auch auf dem Whiteboard.',
+      'Beim Zoomen wachsen Rand und Abstand zwischen den Seiten mit (wie in anderen Notiz-Apps). Stößt man an den Rand, zeigt die Vorschau schon während der Geste, wo die Seite landet.',
+      'Finger werden nicht mehr als Handballen gesperrt, wenn der Stift gerade nicht schreibt – das iPad meldet denselben Finger mal kleiner, mal größer. Direkt nach dem Schreiben sperrt nur noch eine große Fläche (Ballen).',
+    ],
+  },
+  {
     v: '11.37.2-beta', date: '2026-12-16', title: 'Direkt nach dem Schreiben pannen und zoomen',
     fix: [
       'Nach dem Schreiben war jede Berührung noch knapp eine halbe Sekunde gesperrt (Handballen-Schutz). Jetzt entscheidet die Größe: Ein Finger darf schon 0,15 s nach dem Stift pannen und zoomen, der aufgelegte Handballen (große Fläche) bleibt gesperrt – auch länger danach.',
