@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.37.2-beta', date: '2026-12-16', title: 'Direkt nach dem Schreiben pannen und zoomen',
+    fix: [
+      'Nach dem Schreiben war jede Berührung noch knapp eine halbe Sekunde gesperrt (Handballen-Schutz). Jetzt entscheidet die Größe: Ein Finger darf schon 0,15 s nach dem Stift pannen und zoomen, der aufgelegte Handballen (große Fläche) bleibt gesperrt – auch länger danach.',
+      'Ob eine Berührung der Ballen ist, wird beim Aufsetzen entschieden – ein schwebender Pencil bricht ein laufendes Pannen nicht mehr ab.',
+    ],
+  },
+  {
     v: '11.37.1-beta', date: '2026-12-16', title: 'Zoomen mit zwei Fingern geht wieder',
     fix: [
       'Zoomen: Auf manchen iPads meldet Safari Finger mit großer Auflagefläche – Orbit hielt sie für den Handballen und hat das Zoomen ignoriert. Jetzt zählt ein Finger erst bei deutlich größerer Fläche als Handballen, und das Zoomen wird nur noch gesperrt, wenn gerade der Stift im Spiel ist.',

@@ -2482,9 +2482,22 @@ const PALM_LEVELS = { off: [0, 9999], normal: [450, 80], strong: [1200, 60] };
 let [PALM_MS, PALM_SIZE] = PALM_LEVELS[store.get('palm', 'normal')] || PALM_LEVELS.normal;
 // Schwebender Stift (Pencil-Hover) zählt nur, solange er gerade wirklich schwebt – sonst sperrte er
 // das Scrollen mit dem Finger, solange man den Stift in der Hand hält.
-let lastPenHover = 0, lastPalmAt = 0, lastTouchSize = null;
+let lastPenHover = 0, lastPalmAt = 0, lastTouchSize = null, lastTouchPalm = false;
 const PEN_HOVER_MS = 120;
 const penNear = () => (active && active.pointerType === 'pen') || performance.now() - lastPenTime < PALM_MS || performance.now() - lastPenHover < PEN_HOVER_MS;
+// Ist eine Berührung (Breite × Höhe in px, 0 = unbekannt) der Handballen?
+// Während der Stift schreibt und kurz nach dem Absetzen: immer. Danach entscheidet die Größe – ein
+// Finger darf direkt nach dem Schreiben pannen und zoomen, der aufgelegte Ballen (große Fläche) nicht.
+const PEN_LIFT_MS = 150;
+function touchIsPalm(w, h) {
+  if (active && active.pointerType === 'pen') return true;
+  const now = performance.now(), big = Math.max(w || 0, h || 0);
+  if (now - lastPenTime < PEN_LIFT_MS) return true;
+  if (big >= PALM_SIZE) return true;
+  // Größe unbekannt (älteres Gerät/Browser): wie bisher die Sperrzeit nach dem Stift
+  if (!big && (now - lastPenTime < PALM_MS || now - lastPenHover < PEN_HOVER_MS)) return true;
+  return false;
+}
 // Stift-Bewegung: berührt er (Druck/Taste) → Schreiben, sonst nur Schweben
 const notePenMove = (e) => { if (e.buttons || e.pressure > 0) lastPenTime = performance.now(); else lastPenHover = performance.now(); };
 const isPalm = (e) => e.width > PALM_SIZE || e.height > PALM_SIZE;
@@ -2604,11 +2617,11 @@ function onDown(e) {
   const canvas = e.target.closest && e.target.closest('.page-live');
   if (!canvas) return;
   snClosePop();
-  if (!(e.pointerType === 'touch' && (penNear() || isPalm(e)))) snTapDown(e, canvas);   // evtl. Antippen einer Side Note
-  if (!(e.pointerType === 'touch' && (penNear() || isPalm(e)))) textTapDown(e, canvas);   // evtl. Antippen eines Textfelds
+  if (!(e.pointerType === 'touch' && touchIsPalm(e.width, e.height))) snTapDown(e, canvas);   // evtl. Antippen einer Side Note
+  if (!(e.pointerType === 'touch' && touchIsPalm(e.width, e.height))) textTapDown(e, canvas);   // evtl. Antippen eines Textfelds
   // Tippen neben ein ausgewähltes Bild hebt die Auswahl auf
-  if (sel && !(e.pointerType === 'touch' && penNear())) deselectImage();
-  if (window.noteTool === 'select' && !active && !(e.pointerType === 'touch' && (penNear() || isPalm(e)))) {
+  if (sel && !(e.pointerType === 'touch' && touchIsPalm(e.width, e.height))) deselectImage();
+  if (window.noteTool === 'select' && !active && !(e.pointerType === 'touch' && touchIsPalm(e.width, e.height))) {
     const r = canvas.getBoundingClientRect(), i = Number(canvas.dataset.page);
     const U = pageWi(i), k = itemAt(i, ((e.clientX - r.left) / r.width) * U, ((e.clientY - r.top) / r.width) * U);
     if (k >= 0) {
@@ -2634,8 +2647,8 @@ function onDown(e) {
     // zweiter, und Scrollen bzw. Schreiben geht nicht mehr.
     if (e.isPrimary) clearGhostTouches();
     lastTouchSize = [Math.round(e.width), Math.round(e.height)];
-    if (penNear()) { lastPalmAt = performance.now(); return; }   // Hand beim Schreiben
-    if (isPalm(e)) return;                                        // große Auflage = Handballen
+    lastTouchPalm = touchIsPalm(e.width, e.height);
+    if (lastTouchPalm) { lastPalmAt = performance.now(); return; }   // Handballen
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
     stopInertia();
     if (touches.size >= 2) {
@@ -2932,9 +2945,15 @@ const blockScroll = (e) => {
   // .page-live nicht mehr, und das iPad hat sonst das Blatt verschoben.
   if (active && active.pointerType === 'pen') { if (e.cancelable) e.preventDefault(); return; }
   if (!e.target.closest || !(e.target.closest('.page-live') || (!e.target.isConnected && [...e.touches].some((t) => t.touchType === 'stylus')))) return;
-  // Stift oder Handballen (Stift schreibt gerade / war eben noch da) dürfen nicht scrollen
-  if (fingerDraw || penNear() || [...e.touches].some((t) => t.touchType === 'stylus')) e.preventDefault();
+  // Stift oder Handballen dürfen nicht scrollen. Ob eine Berührung der Ballen ist, wird beim Aufsetzen
+  // entschieden (nach Größe) – danach bleibt es für diese Berührung so.
+  if (e.type === 'touchstart') for (const t of e.changedTouches) if (t.touchType !== 'stylus' && touchIsPalm(2 * (t.radiusX || 0), 2 * (t.radiusY || 0))) palmTouchIds.add(t.identifier);
+  if (fingerDraw || [...e.touches].some((t) => t.touchType === 'stylus' || palmTouchIds.has(t.identifier))) e.preventDefault();
 };
+const palmTouchIds = new Set();
+const palmTouchEnd = (e) => { for (const t of e.changedTouches) palmTouchIds.delete(t.identifier); if (!e.touches.length) palmTouchIds.clear(); };
+document.addEventListener('touchend', palmTouchEnd, true);
+document.addEventListener('touchcancel', palmTouchEnd, true);
 pagesBox.addEventListener('touchstart', blockScroll, { passive: false });
 pagesBox.addEventListener('touchmove', blockScroll, { passive: false });
 
@@ -3021,7 +3040,7 @@ pagesBox.addEventListener('gesturestart', (e) => {
   e.preventDefault();
   // Handballen + Finger (oder zwei Auflagen des Ballens) sind für Safari auch eine Zoom-Geste –
   // beim Ansetzen zum Schreiben sprang dann der Zoom. Kurz nach/bei Stift oder Ballen: ignorieren.
-  if (penNear() || performance.now() - lastPalmAt < 600) { gestureStart = null; return; }
+  if ((active && active.pointerType === 'pen') || performance.now() - lastPenTime < PEN_LIFT_MS || performance.now() - lastPalmAt < 600) { gestureStart = null; return; }
   gestureStart = zoom;
   if (active && active.pointerType === 'touch') cancelActive();
 });
@@ -4570,7 +4589,7 @@ function recolorSelected(color) {
 
 function selDown(e) {
   if (!sel || (e.target.closest && e.target.closest('button'))) return;
-  if (e.pointerType === 'touch' && penNear()) return;     // Handballen
+  if (e.pointerType === 'touch' && touchIsPalm(e.width, e.height)) return;     // Handballen
   e.preventDefault();
   e.stopPropagation();
   try { sel.box.setPointerCapture(e.pointerId); } catch {}
@@ -6019,7 +6038,7 @@ $('#snp-text').addEventListener('blur', () => { clearTimeout(snTextTimer); if (s
   svg.addEventListener('pointerdown', (e) => {
     if (!snOpen) return;
     if (e.pointerType === 'pen') lastPenTime = performance.now();
-    if (e.pointerType === 'touch' && (penNear() || isPalm(e))) return;   // Handballen
+    if (e.pointerType === 'touch' && touchIsPalm(e.width, e.height)) return;   // Handballen
     e.preventDefault();
     try { svg.setPointerCapture(e.pointerId); } catch {}
     const [x, y, p] = pt(e);
