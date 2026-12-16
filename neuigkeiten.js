@@ -5,6 +5,12 @@
 
 const CHANGELOG = [
   {
+    v: '11.37.4-beta', date: '2026-12-16', title: 'Text-Werkzeug verschiebt nur ausgewählte Felder',
+    fix: [
+      'Text-Werkzeug: Ziehen auf einem Textfeld verschiebt es nicht mehr aus Versehen – mit dem Finger scrollt die Seite, mit dem Stift passiert nichts. Verschieben wie bei allen anderen Werkzeugen: Feld antippen (ausgewählt) und am Rahmen ziehen, oder mit Lasso/Auswahl.',
+    ],
+  },
+  {
     v: '11.37.3-beta', date: '2026-12-16', title: 'Zoomen springt nicht mehr',
     fix: [
       'Zoomen springt nicht mehr: Beim Loslassen sprang die Ansicht bisher oft um viele Zentimeter (vor allem beim schnellen Zoomen, am Seitenanfang/-ende und beim Rauszoomen). Jetzt bleibt genau das stehen, was man beim Zoomen sieht – in über 1000 Test-Gesten höchstens 1 Pixel Abweichung, auch auf dem Whiteboard.',

@@ -67,7 +67,7 @@ function inputDiag(on) {
     diagEl.textContent = [
       `iPad-Modus ${IS_IOS ? 'ja' : 'nein'} · Finger zeichnet ${fingerDraw ? 'an' : 'aus'} · Ballen ${store.get('palm', 'normal')} (ab ${PALM_SIZE} px, letzter Finger ${lastTouchSize ? lastTouchSize.join('×') + (lastTouchPalm ? ' = Ballen' : ' = Finger') : '–'})`,
       `Finger gemerkt ${touches.size} · Stift nah ${penNear() ? 'JA' : 'nein'} (Stift ${ago(lastPenTime)}, schwebt ${ago(lastPenHover)})`,
-      `Strich ${active ? active.pointerType + ' ' + ago(active.t0) : '–'} · Textfeld ziehen ${textAction ? (textAction.touch ? 'Finger ' : 'Stift ') + ago(textAction.t0) : '–'}`,
+      `Strich ${active ? active.pointerType + ' ' + ago(active.t0) : '–'} · Text-Werkzeug ${textAction ? (textAction.touch ? 'Finger ' : 'Stift ') + ago(textAction.t0) : '–'}`,
       `Zoom ${Math.round(zoom * 100)} %${zoomPrev ? ' (Vorschau)' : ''}${gestureStart != null ? ' · Geste' : ''} · Scroll ${Math.round(pagesBox.scrollTop)}/${pagesBox.scrollHeight - pagesBox.clientHeight}`,
       ...diagLog
     ].join('\n');

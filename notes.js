@@ -1752,35 +1752,18 @@ function textDown(e, canvas) {
 }
 
 function textMove(e) {
-  const a = textAction, U = pageWi(a.page);
-  const x = ((e.clientX - a.rect.left) / a.rect.width) * U;
-  const y = ((e.clientY - a.rect.top) / a.rect.width) * U;
+  const a = textAction;
   if (!a.moved && Math.hypot(e.clientX - a.sx, e.clientY - a.sy) < (a.touch ? 14 : 8)) return;
-  if (a.k < 0) {
-    // Ziehen auf leerer Fläche = scrollen (auf dem iPad macht das der Browser selbst)
-    a.moved = true;
-    if (a.touch && !IS_IOS) {
-      pagesBox.scrollLeft -= e.clientX - a.cx;
-      pagesBox.scrollTop -= e.clientY - a.cy;
-      a.cx = e.clientX;
-      a.cy = e.clientY;
-    }
-    return;
+  // Ziehen = scrollen (auf dem iPad macht das der Browser selbst) – auch auf einem Textfeld:
+  // Verschoben wird ein Feld nur, wenn es ausgewählt (geöffnet) ist – am Rahmen, wie bei allen
+  // anderen Werkzeugen (Lasso / Auswahl).
+  a.moved = true;
+  if (a.touch && !IS_IOS) {
+    pagesBox.scrollLeft -= e.clientX - a.cx;
+    pagesBox.scrollTop -= e.clientY - a.cy;
+    a.cx = e.clientX;
+    a.cy = e.clientY;
   }
-  e.preventDefault();
-  const strokes = note.pages[a.page].strokes;
-  if (!a.moved) {
-    a.moved = true;
-    a.before = strokes.slice();
-    a.orig = strokes[a.k];
-  }
-  const t = a.orig, h = textHeight(t);
-  strokes[a.k] = {
-    ...t,
-    x: Math.max(0, Math.min(U - t.w, t.x + x - a.x0)),
-    y: Math.max(0, Math.min(pageHi(a.page) - h, t.y + y - a.y0))
-  };
-  drawPage(a.page);
 }
 
 function textUp(e) {
@@ -1790,17 +1773,9 @@ function textUp(e) {
     // Safari auf dem iPad bricht kurze Tipper oft ab, statt sie normal zu beenden.
     // Nur wenn wirklich gescrollt wurde, ist es kein Antippen.
     const scrolled = Math.abs(pagesBox.scrollTop - a.st) > 3 || Math.abs(pagesBox.scrollLeft - a.sl) > 3;
-    // Feld wurde schon gezogen: da lassen, wo es jetzt ist (unten speichern) – nicht verwerfen
-    if (!(a.moved && a.k >= 0) && (scrolled || a.moved || performance.now() - a.t0 > 800)) { textSkip = performance.now(); return; }
+    if (scrolled || a.moved || performance.now() - a.t0 > 800) { textSkip = performance.now(); return; }
   }
-  if (a.moved) {
-    if (a.k >= 0) {
-      pushHistory([{ page: a.page, before: a.before, after: note.pages[a.page].strokes.slice() }]);
-      saveNote();
-    }
-    textSkip = performance.now();
-    return;
-  }
+  if (a.moved) { textSkip = performance.now(); return; }      // gezogen/gescrollt: nichts öffnen
   if (a.noCreate && a.k < 0) { textSkip = performance.now(); return; }
   openEditor(a.page, a.k, a.x0, a.y0);
 }
@@ -2938,9 +2913,6 @@ pagesBox.addEventListener('lostpointercapture', (e) => {
 });
 // Apple Pencil soll nie scrollen – nur der Finger (wenn "Finger zeichnet" aus ist)
 const blockScroll = (e) => {
-  // Finger zieht ein Textfeld (Text-Werkzeug): nicht scrollen – sonst bricht Safari die Geste ab
-  // (pointercancel) und das Feld blieb nicht an der neuen Stelle („springt zurück“).
-  if (textAction && textAction.touch && textAction.k >= 0) { if (e.cancelable) e.preventDefault(); return; }
   // Läuft gerade ein Stift-Strich, nie scrollen. Wichtig beim Radieren: Der Strich unter dem Stift
   // (= Ziel der Berührung) wird gelöscht und hängt dann nicht mehr im Blatt – closest() findet
   // .page-live nicht mehr, und das iPad hat sonst das Blatt verschoben.
