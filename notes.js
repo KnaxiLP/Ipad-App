@@ -2672,6 +2672,7 @@ function onDown(e) {
   const i = Number(canvas.dataset.page);
   active = {
     id: e.pointerId,
+    t0: performance.now(),
     pointerType: e.pointerType,
     page: i,
     tool,
@@ -2825,7 +2826,17 @@ const forgetTouch = (e) => {
 };
 window.addEventListener('pointerup', forgetTouch);
 window.addEventListener('pointercancel', forgetTouch);
-// Sicherheitsnetz: ein Eintrag ohne Bewegung seit langer Zeit, obwohl der Browser weniger Finger kennt
+// Neue Berührung, und sonst liegt NICHTS auf (auch kein Stift – der zählt auf dem iPad mit):
+// Dann kann kein Strich und kein Textfeld-Ziehen mehr laufen. Hängt trotzdem einer (sein Loslassen
+// ging verloren, z. B. weil die Seite in einer Live-Notiz gerade neu aufgebaut wurde), sperrte er
+// bisher jedes Scrollen – bis zum Neustart der App.
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1) return;
+  const now = performance.now();
+  if (textAction && now - (textAction.t0 || 0) > 150) textAction = null;
+  if (active && now - (active.t0 || 0) > 150) { if (active.pointerType === 'pen') finishActive(true); else cancelActive(); }
+}, true);
+// Sicherheitsnetz: mehr Finger gespeichert, als der Browser kennt → alte Einträge weg
 document.addEventListener('touchstart', (e) => {
   if (touches.size <= e.touches.length) return;
   const now = performance.now();
@@ -3036,6 +3047,21 @@ $('#zoom-out').addEventListener('click', () => setZoom(zoom / 1.25));
 $('#zoom-label').addEventListener('click', () => setZoom(1));
 
 // ---------- Werkzeugleiste ----------
+function markerStraightBtn() {
+  const st = document.createElement('button');
+  st.className = 'tool mk-straight' + (markerStraight ? ' active' : '');
+  st.setAttribute('aria-label', 'Gerade Linie');
+  st.title = 'Gerade Linie (wie mit dem Lineal)';
+  st.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17"/><path d="M3.5 8.5v7M20.5 8.5v7"/></svg>';
+  st.addEventListener('click', () => {
+    markerStraight = !markerStraight;
+    store.set('markerStraight', markerStraight);
+    renderColors();
+    toast(markerStraight ? 'Textmarker: gerade Linien' : 'Textmarker: frei');
+  });
+  return st;
+}
+
 function renderColors() {
   const g = $('#color-group');
   g.innerHTML = '';
@@ -3100,6 +3126,13 @@ function renderColors() {
   if (tool === 'shapes' && typeof shapeKindButtons === 'function') shapeKindButtons(g);   // Formen-Auswahl vor den Farben
   const key = tool === 'marker' ? 'marker' : 'pen';
   const list = key === 'marker' ? MARKER_COLORS : PEN_COLORS;
+  // Leiste zu voll: Farbe und Stärke als EIN Knopf (öffnet beide zur Auswahl)
+  if (window.tbComboOn && typeof csComboButton === 'function') {
+    g.append(csComboButton(key, list));
+    if (key === 'marker') g.append(markerStraightBtn());
+    if (typeof ppSync === 'function') ppSync();
+    return;
+  }
   list.forEach((c, i) => {
     const b = document.createElement('button');
     b.className = 'tool swatch' + (i === colorSel[key] ? ' active' : '');
@@ -3114,20 +3147,7 @@ function renderColors() {
     });
     g.append(b);
   });
-  if (key === 'marker') {
-    const st = document.createElement('button');
-    st.className = 'tool mk-straight' + (markerStraight ? ' active' : '');
-    st.setAttribute('aria-label', 'Gerade Linie');
-    st.title = 'Gerade Linie (wie mit dem Lineal)';
-    st.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17"/><path d="M3.5 8.5v7M20.5 8.5v7"/></svg>';
-    st.addEventListener('click', () => {
-      markerStraight = !markerStraight;
-      store.set('markerStraight', markerStraight);
-      renderColors();
-      toast(markerStraight ? 'Textmarker: gerade Linien' : 'Textmarker: frei');
-    });
-    g.append(st);
-  }
+  if (key === 'marker') g.append(markerStraightBtn());
   const more = document.createElement('button');
   more.className = 'tool pp-open';
   more.setAttribute('aria-label', 'Farben und Stärke frei wählen');

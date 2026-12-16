@@ -88,6 +88,7 @@ function renderToolbarSettings(box) {
   sw('Werkzeuge gruppieren', 'Schreiben, Auswählen und Mathe je als ein Knopf mit Menü – aus: alle einzeln', tbLayout.groups, (v) => { tbLayout.groups = v; tbSave(); });
   seg('Knopfgröße', '', [['compact', 'Kompakt'], ['normal', 'Normal'], ['large', 'Groß']], tbLayout.size, (v) => { tbLayout.size = v; tbSave(); });
   seg('Ausrichtung', '', [['center', 'Mitte'], ['left', 'Links']], tbLayout.align, (v) => { tbLayout.align = v; tbSave(); });
+  seg('Farben & Stärke', 'Zusammen = ein Knopf, der Farben und Stärken zeigt (spart Platz). Automatisch: wenn die Leiste voll wird', [['auto', 'Automatisch'], ['split', 'Einzeln'], ['combo', 'Zusammen']], tbLayout.colors || 'auto', (v) => { tbLayout.colors = v; tbSave(); });
   seg('Anzahl Favoriten', 'Plätze für gespeicherte Werkzeuge (☆)', [[4, '4'], [6, '6'], [8, '8']], FAV_MAX, (v) => { setFavMax(v); renderSettings(); });
   box.append(h0, g0);
 
@@ -137,3 +138,100 @@ function renderToolbarSettings(box) {
 
 tbApply();
 renderSettings();
+
+// ---------- Farbe & Stärke zusammenlegen ----------
+// Bei voller Leiste (oder wenn gewählt) sind Farben und Stärken EIN Knopf: Farbpunkt mit Stärke darin.
+// Antippen öffnet ein kleines Menü mit den Farbfeldern und Stärken; „Mehr …“ das große Farb-Panel.
+// tbLayout.colors: 'auto' (Standard) | 'split' (einzeln) | 'combo' (zusammen)
+var tbComboOn = false;
+function csComboButton(key, list) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tool cs-combo';
+  const c = list[colorSel[key]] || list[0], d = sizeDot(size);
+  b.style.setProperty('--c', c);
+  b.setAttribute('aria-label', 'Farbe und Stärke');
+  b.title = 'Farbe und Stärke';
+  b.innerHTML = `<span class="cs-ring"><i style="width:${d}px;height:${d}px"></i></span>`;
+  b.addEventListener('click', () => csPopover(b));
+  return b;
+}
+function csPopover(anchor) {
+  const old = document.querySelector('.cs-pop');
+  if (old) { old.remove(); return; }
+  const pop = document.createElement('div');
+  pop.className = 'cs-pop';
+  const render = () => {
+    const key = tool === 'marker' ? 'marker' : 'pen', list = key === 'marker' ? MARKER_COLORS : PEN_COLORS;
+    pop.innerHTML = '<div class="cs-row cs-colors">' + list.map((c, i) => `<button type="button" class="tool swatch${i === colorSel[key] ? ' active' : ''}" style="--c:${c}" data-ci="${i}" aria-label="Farbe ${i + 1}"></button>`).join('') + '</div>' +
+      '<div class="cs-row cs-sizes">' + sizeSlots.map((v, k) => { const d = sizeDot(v); return `<button type="button" class="tool size${k === sizeSel && v === size ? ' active' : ''}" data-sk="${k}" aria-label="Stärke ${String(v).replace('.', ',')}"><i style="width:${d}px;height:${d}px"></i></button>`; }).join('') + '</div>' +
+      '<button type="button" class="cs-more" data-more>Mehr Farben &amp; Stärke …</button>';
+  };
+  render();
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left + r.width / 2 - pop.offsetWidth / 2)) + 'px';
+  pop.style.top = r.bottom + 8 + 'px';
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const key = tool === 'marker' ? 'marker' : 'pen';
+    if (b.dataset.more !== undefined) { pop.remove(); if (typeof ppOpen === 'function') ppOpen(document.querySelector('#color-group .cs-combo') || anchor); return; }
+    if (b.dataset.ci !== undefined) { colorSel[key] = Number(b.dataset.ci); store.set('noteColors', colorSel); }
+    if (b.dataset.sk !== undefined) { const k = Number(b.dataset.sk); sizeSel = k; setSize(sizeSlots[k], true); }
+    renderColors();
+    render();
+  });
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) {
+    if (pop.contains(e.target) || (e.target.closest && e.target.closest('.cs-combo'))) return;
+    pop.remove();
+    document.removeEventListener('pointerdown', off, true);
+  }, true), 0);
+}
+// Passt die Leiste mit einzelnen Farben/Stärken noch gut in eine Zeile?
+function tbCrowded() {
+  const bar = $('#toolbar');
+  if (!bar || !bar.offsetParent) return false;
+  const kids = [...bar.children].filter((el) => el.offsetParent && el.getClientRects().length);
+  if (!kids.length) return false;
+  const tops = kids.map((el) => el.offsetTop);
+  if (Math.max(...tops) - Math.min(...tops) > 8) return true;              // umgebrochen
+  const cs = getComputedStyle(bar);
+  const need = kids.reduce((s, el) => s + el.offsetWidth, 0) + (kids.length - 1) * 2 + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  return need > bar.clientWidth * 0.92;                                      // oder ganz knapp
+}
+function tbFit() {
+  const mode = tbLayout.colors || 'auto';
+  const want = mode === 'combo' ? true : mode === 'split' ? false : null;
+  const before = tbComboOn;
+  $('#toolbar') && $('#toolbar').classList.remove('tb-combo');
+  if (want !== null) tbComboOn = want;
+  else {
+    tbComboOn = false;
+    renderColors();
+    tbComboOn = tbCrowded();
+  }
+  $('#toolbar') && $('#toolbar').classList.toggle('tb-combo', tbComboOn);
+  if (tbComboOn !== before || want === null) renderColors();
+}
+// Bei „Automatisch“: wird die Leiste beim Werkzeugwechsel zu voll, zusammenlegen (bis zur nächsten Größenänderung)
+{
+  const orig = renderColors;
+  renderColors = function () {
+    orig();
+    if ((tbLayout.colors || 'auto') === 'auto' && !tbComboOn && document.body.dataset.view === 'notes' && tbCrowded()) {
+      tbComboOn = true;
+      $('#toolbar').classList.add('tb-combo');
+      orig();
+    }
+  };
+}
+let tbFitTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(tbFitTimer); tbFitTimer = setTimeout(tbFit, 150); });
+window.addEventListener('viewchange', () => { if (document.body.dataset.view === 'notes') requestAnimationFrame(tbFit); });
+window.addEventListener('noteopen', () => requestAnimationFrame(tbFit));
+{
+  const origApply = tbApply;
+  tbApply = function () { origApply(); requestAnimationFrame(tbFit); };
+}
+requestAnimationFrame(tbFit);

@@ -5,6 +5,16 @@
 
 const CHANGELOG = [
   {
+    v: '11.37.0-beta', date: '2026-12-16', title: 'Aufgeräumte Leiste und Scrollen ohne Hänger',
+    neu: [
+      'Farbe & Stärke in einem Knopf: Wird die Werkzeugleiste zu voll, zeigt sie statt der Farbpunkte und Stärken nur noch einen Knopf (Farbpunkt mit Stärke darin). Antippen öffnet Farben und Stärken, „Mehr …“ das große Farb-Panel. Einstellbar unter Werkzeugleiste → „Farben & Stärke“: Automatisch, Einzeln oder Zusammen.',
+      'Entwickler-Tools: „Eingabe-Anzeige“ zeigt in Notizen, was Orbit gerade für Stift, Finger, Handballen und Zoom hält – hilft bei Fehlerberichten.',
+    ],
+    fix: [
+      'Scrollen ging manchmal gar nicht mehr (bis zum Neustart): Ein Strich oder ein Textfeld-Ziehen, dessen Loslassen verloren ging – z. B. weil in einer Live-Notiz die Seite gerade neu aufgebaut wurde –, sperrte jedes Scrollen. Jetzt löst die nächste Berührung den Hänger.',
+    ],
+  },
+  {
     v: '11.36.0-beta', date: '2026-12-16', title: 'Form-Werkzeug und ruhigeres Scrollen & Zoomen',
     neu: [
       'Neues Werkzeug „Formen“ (neben Text): Linie, Pfeil, Doppelpfeil, Rechteck, Ellipse/Kreis, Dreieck, rechtwinkliges Dreieck, Raute und Stern einfach aufziehen – in Stiftfarbe und -stärke. Linien rasten bei 0°, 45° und 90° ein, fast quadratische Formen werden zu Quadrat bzw. Kreis. Welche Form, wählst du über den Knopf neben den Farben.',
