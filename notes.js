@@ -2396,6 +2396,9 @@ document.addEventListener('selectionchange', () => {
   textUiSoon();
 });
 window.addEventListener('resize', () => { if (editor) textUiSoon(); });
+// Seitenbereich ändert die Größe (Zoom, Drehen, Seitenleiste): Schrift, Zeilenhöhe und Rahmen des offenen
+// Textfelds neu berechnen – sonst blieb der Text beim Zoomen optisch so groß wie vorher
+if ('ResizeObserver' in window) new ResizeObserver(() => { if (editor) styleEditor(); }).observe($('#pages-inner'));
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', () => { if (editor) textUiSoon(); });
   visualViewport.addEventListener('scroll', () => { if (editor) textUiSoon(); });
@@ -3030,6 +3033,7 @@ function zoomTo(z, ox, oy, cx, cy) {
   const [il, it] = innerOffset();
   pagesBox.scrollLeft = il + ox * k - cx;
   pagesBox.scrollTop = it + oy * k - cy;
+  if (editor) styleEditor();             // offenes Textfeld sofort mitzoomen
   $('#zoom-label').textContent = Math.round(zoom * 100) + '%';
   if (typeof ruler !== 'undefined' && ruler) requestAnimationFrame(renderRuler);
   requestAnimationFrame(snRenderColumns);

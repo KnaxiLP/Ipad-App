@@ -5,6 +5,12 @@
 
 const CHANGELOG = [
   {
+    v: '11.38.2-beta', date: '2026-12-18', title: 'Offenes Textfeld zoomt mit',
+    fix: [
+      'Zoomen, während ein Textfeld offen ist: Der Text behielt optisch die alte Größe (er wurde nur beim Schließen richtig). Jetzt zoomt er sofort mit – auch beim Drehen des iPads und mit der Seitenleiste.',
+    ],
+  },
+  {
     v: '11.38.1-beta', date: '2026-12-18', title: 'Textfelder: kein Springen, Aufzählung sofort, Lösch-Schutz',
     fix: [
       'Textfeld antippen springt nicht mehr nach oben: Die Schreibmarke kommt dorthin, wo du tippst (statt ans Ende), und die Ansicht bleibt stehen – auch die Format-Leiste verschiebt die Seite nicht mehr.',
