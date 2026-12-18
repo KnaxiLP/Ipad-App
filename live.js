@@ -614,7 +614,7 @@ function lvRender() {
   let h = `<h3>„${untisEsc(noteName(n))}“ teilen</h3>`;
   if (!orbitReady()) h += '<p class="muted">Zum Teilen braucht Orbit den Orbit-Server. Trag ihn in den Einstellungen ein.</p>';
   else if (!L) {
-    h += '<p class="muted small-text">Du bekommst zwei Links. Wer einen öffnet, sieht die Notiz sofort in Orbit – <b>auch ohne Konto</b>. Mit dem Bearbeiten-Link schreibt ihr <b>gleichzeitig</b>: Striche der anderen erscheinen nach einem Augenblick.</p>' +
+    h += '<p class="muted small-text">Du bekommst zwei Links (oder Codes – einmal, mehrmals oder dauerhaft, auf Wunsch mit Bestätigung). Wer einen öffnet, sieht die Notiz sofort in Orbit – <b>auch ohne Konto</b>. Mit dem Bearbeiten-Link schreibt ihr <b>gleichzeitig</b>: Striche der anderen erscheinen nach einem Augenblick.</p>' +
       '<div class="sh-roles"><div><b>👁 Nur lesen</b><span class="muted small-text">sehen und durchblättern – nichts ändern</span></div><div><b>✏️ Mitbearbeiten</b><span class="muted small-text">gemeinsam schreiben, live</span></div></div>' +
       '<p class="lv-status muted small-text"></p><button type="button" class="btn primary" data-lv="create">Freigeben</button>';
   } else if (L.role === 'owner') {
@@ -622,6 +622,7 @@ function lvRender() {
     for (const [k, label, hint] of [['read', '👁 Nur lesen', 'Ansehen, nichts ändern'], ['edit', '✏️ Mitbearbeiten', 'gemeinsam schreiben']]) {
       h += `<div class="sh-link"><div><b>${label}</b><span class="muted small-text">${hint}</span></div>` +
         (L.links && L.links[k] ? `<button type="button" class="btn small" data-lv="send" data-k="${k}">Senden</button><button type="button" class="btn small" data-lv="copy" data-k="${k}">Kopieren</button>` : '<span class="muted small-text">Link nur auf dem Gerät, das freigegeben hat</span>') +
+        (L.links && L.links[k] ? `<button type="button" class="btn small" data-pkf="${k}" title="Freigabe per Code – einmal, mehrmals oder dauerhaft">Code${typeof pkCodesFor === 'function' && pkCodesFor(n, k) ? ' (' + pkCodesFor(n, k) + ')' : ''}</button>` : '') +
         `<button type="button" class="btn small link" data-lv="renew" data-k="${k}" title="Neuer Link – der alte funktioniert dann nicht mehr">Neu</button></div>`;
     }
     h += '<p class="muted small-text">„Neu“ macht den alten Link ungültig – so nimmst du jemandem die Berechtigung wieder weg.</p>' +
@@ -669,12 +670,14 @@ document.addEventListener('click', async (e) => {
         if (!confirm(`Neuen ${k === 'read' ? 'Lese' : 'Bearbeiten'}-Link erzeugen? Der alte funktioniert dann nicht mehr.`)) return;
         L.links = { ...(L.links || {}), ...(await lvApi('POST', `/${L.id}/links`, { which: k })) };
         shSaveOrig();
+        if (typeof pkLinkRenewed === 'function') pkLinkRenewed(n, k);
         toast('Neuer Link – den alten kann niemand mehr benutzen');
         return lvRender();
       }
       case 'stop': {
         if (!confirm('Freigabe beenden? Alle Links funktionieren dann nicht mehr. Deine Notiz bleibt.')) return;
         await lvApi('DELETE', `/${L.id}`).catch((err) => { if (err.status !== 404) throw err; });
+        if (typeof pkLinkStopped === 'function') pkLinkStopped(n);
         delete n.live;
         shSaveOrig();
         lvBadge();

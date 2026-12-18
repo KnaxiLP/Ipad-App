@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.41.0-beta', date: '2026-12-18', title: 'Freigabe per Code',
+    neu: [
+      'Freigaben (gemeinsam schreiben oder ansehen) gehen jetzt auch per Code statt Link: Im Teilen-Fenster neben „Nur lesen“ und „Mitbearbeiten“ auf „Code“ tippen. Wer den Code eingibt, ist live dabei – wie mit dem Link.',
+      'Wie bei Klassen-Codes: einmal (genau eine Person), mehrmals (z. B. eine Gruppe) oder dauerhaft. Absicherung nach Wahl: keine, 2-stelliger Bestätigungscode oder du bestätigst jede Anfrage (beide sehen dieselbe Zahl).',
+      'Funktioniert für Live-Notizen und geteilte Diagramme (Konstellation, Vergleich). „Neu“ beim Link gibt auch den Codes den neuen Zugang, „Freigabe beenden“ beendet die Codes mit.',
+      'Beitreten: ＋ Neu → „Mit Code empfangen“, „🔗 Link einfügen“ oder den Link öffnen. Alle Codes stehen unter „Meine Freigaben“.',
+    ],
+  },
+  {
     v: '11.40.1-beta', date: '2026-12-18', title: 'Update-Erklärungen wieder da',
     fix: [
       '„Was ist neu“: Bei 11.39 (Geräte-Abgleich) und 11.40 (Kopie verschicken) stand nur die Überschrift – die Erklärungen fehlten. Jetzt sind sie wieder da.',

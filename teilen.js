@@ -156,7 +156,7 @@ function shRender() {
   let h = `<h3>„${kmEsc(noteName(n))}“ teilen</h3>`;
   if (!orbitReady()) h += '<p class="muted">Zum Teilen braucht Orbit den Klassen-Server. Trag ihn in den Einstellungen ein.</p>';
   else if (!s) {
-    h += '<p class="muted small-text">Du bekommst zwei Links. Wer einen davon öffnet, hat das Diagramm in Orbit – je nach Link nur zum Ansehen oder zum gemeinsamen Bearbeiten. Deine Änderungen kommen bei allen an.</p>' +
+    h += '<p class="muted small-text">Du bekommst zwei Links (oder Codes – einmal, mehrmals oder dauerhaft, auf Wunsch mit Bestätigung). Wer einen davon öffnet, hat das Diagramm in Orbit – je nach Link nur zum Ansehen oder zum gemeinsamen Bearbeiten. Deine Änderungen kommen bei allen an.</p>' +
       '<div class="sh-roles"><div><b>👁 Nur lesen</b><span class="muted small-text">sehen, durchblättern, exportieren – nichts ändern</span></div><div><b>✏️ Mitbearbeiten</b><span class="muted small-text">alles ändern – gleichzeitig mit dir</span></div></div>' +
       '<button type="button" class="btn primary" data-sh="create">Freigeben</button>';
   } else if (s.role === 'owner') {
@@ -164,6 +164,7 @@ function shRender() {
     for (const [k, label, hint] of [['read', '👁 Nur lesen', 'Ansehen, nichts ändern'], ['edit', '✏️ Mitbearbeiten', 'gemeinsam bearbeiten']]) {
       h += `<div class="sh-link"><div><b>${label}</b><span class="muted small-text">${hint}</span></div>` +
         (s.links && s.links[k] ? `<button type="button" class="btn small" data-sh="send" data-k="${k}">Senden</button><button type="button" class="btn small" data-sh="copy" data-k="${k}">Kopieren</button>` : '<span class="muted small-text">Link nur auf dem Gerät, das freigegeben hat</span>') +
+        (s.links && s.links[k] ? `<button type="button" class="btn small" data-pkf="${k}" title="Freigabe per Code – einmal, mehrmals oder dauerhaft">Code${typeof pkCodesFor === 'function' && pkCodesFor(n, k) ? ' (' + pkCodesFor(n, k) + ')' : ''}</button>` : '') +
         `<button type="button" class="btn small link" data-sh="renew" data-k="${k}" title="Neuer Link – der alte funktioniert dann nicht mehr">Neu</button></div>`;
     }
     h += '<p class="muted small-text">„Neu“ macht den alten Link ungültig – so nimmst du jemandem die Berechtigung wieder weg.</p>' +
@@ -205,12 +206,14 @@ async function shClick(e) {
         const r = await orbitApi('POST', `/docs/${s.id}/links`, { which: k });
         s.links = { ...(s.links || {}), ...r };
         shSaveOrig();
+        if (typeof pkLinkRenewed === 'function') pkLinkRenewed(n, k);
         toast('Neuer Link – den alten kann niemand mehr benutzen');
         return shRender();
       }
       case 'stop': {
         if (!confirm('Freigabe beenden? Alle Links funktionieren dann nicht mehr. Dein Diagramm bleibt.')) return;
         await orbitApi('DELETE', `/docs/${s.id}`).catch((err) => { if (err.status !== 404) throw err; });
+        if (typeof pkLinkStopped === 'function') pkLinkStopped(n);
         delete n.shared;
         shSaveOrig();
         shBadge();

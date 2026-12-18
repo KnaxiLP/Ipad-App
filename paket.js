@@ -87,6 +87,14 @@ async function pkPack(list, folderName) {
   const doc = { format: 'orbit', v: 1, app: 'Orbit', created: new Date().toISOString(), from: (typeof orbitMe !== 'undefined' && orbitMe.name) || '', folder: folderName || '', notes, blobs };
   return cGzip(cTE.encode(JSON.stringify(doc, cRep)), true);
 }
+// Freigabe-Paket? → { kind, id, t, role } (sonst null)
+async function pkLinkUnpack(u8) {
+  try {
+    const d = JSON.parse(cTD.decode(u8[0] === 0x1f && u8[1] === 0x8b ? await cGzip(u8, false) : u8));
+    if (d && d.format === 'orbit-link' && (d.kind === 'live' || d.kind === 'doc') && typeof d.id === 'string' && typeof d.t === 'string') return { kind: d.kind, id: d.id, t: d.t, role: d.role };
+  } catch {}
+  return null;
+}
 async function pkUnpack(u8) {
   let doc;
   try { doc = JSON.parse(cTD.decode(u8[0] === 0x1f && u8[1] === 0x8b ? await cGzip(u8, false) : u8), cRev); } catch { throw new Error('Das ist keine gültige Orbit-Datei'); }
@@ -162,26 +170,43 @@ function pkDialog(list, label, folderName) {
   pkRender();
   if (!dlg.open) dlg.showModal();
 }
+// Freigabe per Code: statt einer Kopie steckt im Paket der Zugang (Ansehen/Mitschreiben) zur Live-Notiz bzw. zum Diagramm
+function pkLinkOf(n, role) {
+  if (n && n.live && n.live.role === 'owner' && n.live.links && n.live.links[role]) return { kind: 'live', id: n.live.id, t: n.live.links[role], role };
+  if (n && n.shared && n.shared.role === 'owner' && n.shared.links && n.shared.links[role]) return { kind: 'doc', id: n.shared.id, t: n.shared.links[role], role };
+  return null;
+}
+function pkFreigabe(n, role) {
+  const link = pkLinkOf(n, role);
+  if (!link) return toast('Den Link gibt es nur auf dem Gerät, das freigegeben hat');
+  pkDialog([n], noteName(n));
+  Object.assign(pkCtx, { link, noteId: n.id });
+  pkRender();
+}
+const pkRoleTxt = (r) => (r === 'edit' ? '✏️ Mitschreiben' : '👁 Ansehen');
 function pkRender() {
   const c = pkCtx, dlg = $('#pk-dlg');
   const seg = (name, opts, val) => `<div class="pk-seg" role="radiogroup">${opts.map(([v, t, s]) => `<label class="pk-opt${String(v) === String(val) ? ' on' : ''}"><input type="radio" name="${name}" value="${v}"${String(v) === String(val) ? ' checked' : ''}><b>${t}</b>${s ? `<small>${s}</small>` : ''}</label>`).join('')}</div>`;
-  let h = `<h3>„${pkEsc(c.label)}“ verschicken</h3>`;
+  let h = c.link ? `<h3>„${pkEsc(c.label)}“ freigeben – per Code</h3><p class="muted small-text">Wer den Code eingibt, bekommt Zugang zum <b>${pkRoleTxt(c.link.role)}</b> – live, wie mit dem Link.</p>`
+    : `<h3>„${pkEsc(c.label)}“ verschicken</h3>`;
   if (c.made) {
     const m = c.made;
     h += '<div class="pk-made"><span class="muted small-text">Code</span>' +
       `<div class="pk-code">${pkFmt(m.code)}</div>` +
       (m.mode === 'pin' ? `<div class="pk-pin"><span class="muted small-text">Bestätigungscode – nur der richtigen Person sagen</span><b>${m.pin}</b></div>` : '') +
-      `<p class="muted small-text">${m.kind === 'once' ? 'Einmal abholbar' : m.kind === 'multi' ? `${m.uses}× abholbar` : 'Dauerhaft – Änderungen kommen bei allen an'}` +
+      `<p class="muted small-text">${m.link ? pkRoleTxt(m.role) + ' · ' : ''}${m.kind === 'once' ? (m.link ? 'für eine Person' : 'Einmal abholbar') : m.kind === 'multi' ? `${m.uses}× ${m.link ? 'nutzbar' : 'abholbar'}` : m.link ? 'Dauerhaft – wie ein Klassen-Code' : 'Dauerhaft – Änderungen kommen bei allen an'}` +
       `${m.mode === 'ask' ? ' · du bestätigst jede Anfrage' : ''}${m.kind !== 'perm' ? ` · gültig ${m.days === 1 ? '1 Tag' : m.days + ' Tage'}` : ''}</p>` +
       '<div class="pk-actions"><button type="button" class="btn primary" data-pk="send">Senden</button><button type="button" class="btn" data-pk="copy">Code kopieren</button><button type="button" class="btn" data-pk="copylink">Link kopieren</button></div>' +
       '<p class="muted small-text">Empfangen: Notizen → <b>🔗 Link einfügen</b> bzw. <b>＋ Neu → Mit Code empfangen</b>, oder den Link öffnen.</p></div>';
   } else {
-    h += '<h4 class="pk-h">Als Datei</h4><div class="pk-file"><p class="muted small-text">Eine <b>.orbit</b>-Datei mit allen Seiten, PDFs und Bildern – per AirDrop, Mail, Nachrichten … Wer Orbit hat, öffnet sie mit „Datei importieren“.</p>' +
+    if (!c.link) h += '<h4 class="pk-h">Als Datei</h4><div class="pk-file"><p class="muted small-text">Eine <b>.orbit</b>-Datei mit allen Seiten, PDFs und Bildern – per AirDrop, Mail, Nachrichten … Wer Orbit hat, öffnet sie mit „Datei importieren“.</p>' +
       '<button type="button" class="btn" data-pk="file">.orbit-Datei teilen</button></div>' +
-      '<h4 class="pk-h">Per Code</h4>' +
-      '<span class="pk-l">Wie oft?</span>' + seg('kind', [['once', 'Einmal', 'danach ist der Code weg'], ['multi', 'Mehrmals', 'z. B. für eine Gruppe'], ['perm', 'Dauerhaft', 'wie ein Klassen-Code, mit Updates']], c.kind) +
+      '<h4 class="pk-h">Per Code</h4>';
+    h += '<span class="pk-l">Wie oft?</span>' + seg('kind', c.link
+        ? [['once', 'Einmal', 'für genau eine Person'], ['multi', 'Mehrmals', 'z. B. für eine Gruppe'], ['perm', 'Dauerhaft', 'wie ein Klassen-Code']]
+        : [['once', 'Einmal', 'danach ist der Code weg'], ['multi', 'Mehrmals', 'z. B. für eine Gruppe'], ['perm', 'Dauerhaft', 'wie ein Klassen-Code, mit Updates']], c.kind) +
       (c.kind === 'multi' ? `<label class="pk-row">Wie viele Personen? <input type="number" name="uses" min="2" max="100" value="${c.uses}"></label>` : '') +
-      (c.kind === 'perm' ? `<label class="pk-row snk-toggle"><input type="checkbox" name="auto"${c.auto ? ' checked' : ''}> Meine Änderungen automatisch nachliefern</label>` : '') +
+      (c.kind === 'perm' && !c.link ? `<label class="pk-row snk-toggle"><input type="checkbox" name="auto"${c.auto ? ' checked' : ''}> Meine Änderungen automatisch nachliefern</label>` : '') +
       '<span class="pk-l">Absicherung</span>' + seg('mode', [['none', 'Keine', 'Code reicht'], ['pin', 'Bestätigungscode', '2 Ziffern, die du sagst'], ['ask', 'Ich bestätige', 'du erlaubst jede Anfrage']], c.mode) +
       (c.kind !== 'perm' ? '<span class="pk-l">Gültig</span>' + seg('days', PK_DAYS.map(([d, t]) => [d, t]), c.days) : '') +
       '<p class="pk-status muted small-text" hidden></p>' +
@@ -224,7 +249,7 @@ async function pkClick(e) {
       }
       case 'send': {
         const m = c.made, url = pkLink(m.code);
-        const txt = `„${c.label}“ für dich in Orbit – Code ${pkFmt(m.code)}${m.mode === 'pin' ? ' (den Bestätigungscode sage ich dir)' : ''}:`;
+        const txt = `${m.link ? (m.role === 'edit' ? 'Zum Mitschreiben' : 'Zum Ansehen') + ': ' : ''}„${c.label}“ ${m.link ? 'in' : 'für dich in'} Orbit – Code ${pkFmt(m.code)}${m.mode === 'pin' ? ' (den Bestätigungscode sage ich dir)' : ''}:`;
         if (navigator.share) return navigator.share({ text: txt, url }).catch(() => {});
         await navigator.clipboard.writeText(`${txt} ${url}`).catch(() => prompt('Kopieren:', `${txt} ${url}`));
         return toast('Kopiert');
@@ -234,9 +259,10 @@ async function pkClick(e) {
     }
   } catch (err) { b.disabled = false; pkStatus(err.message || 'Fehler'); }
 }
+const pkLinkPack = (link, title) => cGzip(cTE.encode(JSON.stringify({ format: 'orbit-link', v: 1, ...link, title })), true);
 async function pkMake(c) {
   pkStatus('Packt …');
-  const u8 = await pkPack(c.list, c.folderName);
+  const u8 = c.link ? await pkLinkPack(c.link, c.label) : await pkPack(c.list, c.folderName);
   if (u8.length > 150 * 1024 * 1024) throw new Error(`Zu groß (${pkSize(u8.length)}, höchstens 150 MB)`);
   pkStatus('Verschlüsselt …');
   let code, k;
@@ -245,14 +271,15 @@ async function pkMake(c) {
     k = await pkDerive(code);
     const o = pkToken();
     const pin = c.mode === 'pin' ? String(10 + (crypto.getRandomValues(new Uint8Array(1))[0] % 90)) : '';
-    const meta = await pkSealMeta(k.key, { title: c.label, count: c.list.length, from: (typeof orbitMe !== 'undefined' && orbitMe.name) || '', size: u8.length, folder: c.folderName || '' });
+    const meta = await pkSealMeta(k.key, { title: c.label, count: c.list.length, from: (typeof orbitMe !== 'undefined' && orbitMe.name) || '', size: u8.length, folder: c.folderName || '', ...(c.link ? { link: c.link.role, lkind: c.link.kind } : {}) });
     try {
       await pkApi('POST', '/' + k.id, { owner: o, json: { kind: c.kind, uses: c.kind === 'multi' ? c.uses : undefined, mode: c.mode, pin, days: c.days, meta } });
     } catch (err) { if (err.status === 409) continue; throw err; }
     pkStatus(`Lädt hoch … ${pkSize(u8.length)}`);
     const r = await pkApi('PUT', `/${k.id}/data`, { owner: o, raw: await cSeal(k.key, u8) });
     const entry = { id: k.id, code, o, kind: c.kind, mode: c.mode, pin, uses: c.uses, days: c.days, title: c.label, noteIds: c.list.map((n) => n.id),
-      folder: c.folderName || '', auto: c.kind === 'perm' && c.auto, ver: r.ver, created: Date.now(), stats: null };
+      folder: c.folderName || '', auto: c.kind === 'perm' && c.auto && !c.link, ver: r.ver, created: Date.now(), stats: null,
+      ...(c.link ? { link: true, role: c.link.role, lkind: c.link.kind, noteId: c.noteId, t: c.link.t } : {}) };
     pkOwn.unshift(entry);
     pkSaveOwn();
     c.made = entry;
@@ -292,14 +319,15 @@ async function pkMine() {
     dlg.innerHTML = '<h3>Meine Freigaben</h3>' + (list.length ? '<ul class="pk-list">' + list.map((o) => {
       const s = o.stats || {};
       const state = o.gone ? `<span class="muted">${pkEsc(o.gone)}</span>`
+        : o.link ? `${o.kind === 'perm' ? 'dauerhaft' : o.kind === 'once' ? 'für eine Person' : 'mehrmals'} · ${s.downloads || 0}× genutzt${s.left != null ? ` · noch ${s.left}` : ''}`
         : o.kind === 'perm' ? `dauerhaft · ${s.members || 0} Empfänger`
         : `${s.downloads || 0}× abgeholt${s.left != null ? ` · noch ${s.left}` : ''}${s.expires ? ` · bis ${new Date(s.expires).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}` : ''}`;
-      return `<li data-id="${o.id}"><div><b>${pkEsc(o.title)}</b><span class="muted small-text">${pkFmt(o.code)}${o.mode === 'pin' ? ` · Bestätigungscode ${o.pin}` : o.mode === 'ask' ? ' · du bestätigst' : ''}</span>` +
+      return `<li data-id="${o.id}"><div><b>${pkEsc(o.title)}${o.link ? ` <span class="pk-tag">${pkRoleTxt(o.role)}</span>` : ''}</b><span class="muted small-text">${pkFmt(o.code)}${o.mode === 'pin' ? ` · Bestätigungscode ${o.pin}` : o.mode === 'ask' ? ' · du bestätigst' : ''}</span>` +
         `<span class="muted small-text">${state}${s.locked ? ' · ⚠️ gesperrt (falsche Codes)' : ''}${(s.requests || []).length ? ` · ${s.requests.length} Anfrage(n)` : ''}</span></div>` +
         '<span class="pk-li-btns">' + (o.gone ? '<button type="button" class="btn small link" data-pm="forget">Entfernen</button>'
           : (s.locked ? '<button type="button" class="btn small" data-pm="unlock">Freigeben</button>' : '') +
             ((s.requests || []).length ? '<button type="button" class="btn small primary" data-pm="reqs">Anfragen</button>' : '') +
-            (o.kind === 'perm' ? '<button type="button" class="btn small" data-pm="push">Neue Version</button>' : '') +
+            (o.kind === 'perm' && !o.link ? '<button type="button" class="btn small" data-pm="push">Neue Version</button>' : '') +
             '<button type="button" class="btn small" data-pm="copy">Code</button><button type="button" class="btn small link danger-text" data-pm="stop">Beenden</button>') +
         '</span></li>';
     }).join('') + '</ul>' : '<p class="muted">Noch nichts verschickt.</p>') +
@@ -418,10 +446,13 @@ async function pkReceive(code) {
     info = await pkApi('GET', '/' + k.id);
     meta = (await pkOpenMeta(k.key, info.meta)) || {};
   } catch (err) { return fail(err.message || 'Fehler'); }
-  const what = `<p><b>„${pkEsc(meta.title || 'Notiz')}“</b>${meta.count > 1 ? ` · ${meta.count} Notizen` : ''} · ${pkSize(info.size || meta.size || 0)}${meta.from ? ` · von ${pkEsc(meta.from)}` : ''}</p>` +
-    `<p class="muted small-text">${info.kind === 'once' ? 'Einmal-Code: wenn du ihn holst, ist er danach weg.' : info.kind === 'multi' ? `Noch ${info.left}× abholbar.` : 'Dauerhaft: du bekommst später auch neue Versionen.'}</p>`;
-  const go = (extra) => show(`<h3>Empfangen</h3>${what}${extra || ''}<p class="pk-status muted small-text" hidden></p>` +
-    '<div class="dlg-actions"><button type="button" class="btn" data-pg="close">Abbrechen</button><span class="spacer"></span><button type="button" class="btn primary" data-pg="get">Holen</button></div>');
+  const what = meta.link
+    ? `<p><b>„${pkEsc(meta.title || 'Notiz')}“</b>${meta.from ? ` · von ${pkEsc(meta.from)}` : ''}</p><p>Freigabe zum <b>${pkRoleTxt(meta.link)}</b>${meta.link === 'edit' ? ' – ihr schreibt live gemeinsam' : ' – du siehst Änderungen live'}.</p>` +
+      `<p class="muted small-text">${info.kind === 'once' ? 'Der Code gilt für eine Person.' : info.kind === 'multi' ? `Noch ${info.left}× nutzbar.` : 'Dauerhafte Freigabe.'}</p>`
+    : `<p><b>„${pkEsc(meta.title || 'Notiz')}“</b>${meta.count > 1 ? ` · ${meta.count} Notizen` : ''} · ${pkSize(info.size || meta.size || 0)}${meta.from ? ` · von ${pkEsc(meta.from)}` : ''}</p>` +
+      `<p class="muted small-text">${info.kind === 'once' ? 'Einmal-Code: wenn du ihn holst, ist er danach weg.' : info.kind === 'multi' ? `Noch ${info.left}× abholbar.` : 'Dauerhaft: du bekommst später auch neue Versionen.'}</p>`;
+  const go = (extra) => show(`<h3>${meta.link ? 'Freigabe' : 'Empfangen'}</h3>${what}${extra || ''}<p class="pk-status muted small-text" hidden></p>` +
+    `<div class="dlg-actions"><button type="button" class="btn" data-pg="close">Abbrechen</button><span class="spacer"></span><button type="button" class="btn primary" data-pg="get">${meta.link ? 'Beitreten' : 'Holen'}</button></div>`);
   if (info.mode === 'pin') go(info.locked ? '<p class="danger-text">Gesperrt (zu viele falsche Bestätigungscodes) – der Absender muss es wieder freigeben.</p>'
     : '<label class="pk-row">Bestätigungscode (2 Ziffern, sagt dir der Absender) <input name="pin" inputmode="numeric" maxlength="2" autocomplete="off" class="pk-pin-in"></label>');
   else if (info.mode === 'ask') go('<p class="muted small-text">Der Absender muss erst zustimmen – nach dem Tippen auf „Holen“ bekommt er eine Anfrage.</p>');
@@ -450,7 +481,16 @@ async function pkReceive(code) {
       }
       st('Lädt …');
       const got = await pkApi('GET', `/${k.id}/data?ticket=${encodeURIComponent(ticket)}`, { bytes: true });
-      const doc = await pkUnpack(await cOpen(k.key, got.data).catch(() => { throw new Error('Entschlüsseln fehlgeschlagen'); }));
+      const plain = await cOpen(k.key, got.data).catch(() => { throw new Error('Entschlüsseln fehlgeschlagen'); });
+      const lk = await pkLinkUnpack(plain);
+      if (lk) {
+        dlg.close();
+        if ($('#notes-dialog') && $('#notes-dialog').open) $('#notes-dialog').close();
+        if (lk.kind === 'live') { store.set('lvPending', { id: lk.id, t: lk.t }); await lvOpenPending(); }
+        else { store.set('shPending', { id: lk.id, t: lk.t }); await shOpenPending(); }
+        return;
+      }
+      const doc = await pkUnpack(plain);
       const ids = await pkImport(doc, info.kind === 'perm' ? { id: k.id, code, ver: got.ver, member: got.member, title: meta.title || '', from: meta.from || '' } : null);
       dlg.close();
       await pkOpenImported(ids, info.kind === 'perm' && !got.member
@@ -563,3 +603,30 @@ if (typeof libNoteMenu === 'function') {
     m.insertBefore(b, del);
   };
 }
+
+// „Neu“ (neuer Link) → Codes dieser Freigabe bekommen den neuen Zugang; „Freigabe beenden“ → Codes enden auch
+async function pkLinkRenewed(n, role) {
+  const link = pkLinkOf(n, role);
+  if (!link) return;
+  for (const o of pkOwn.filter((x) => x.link && x.noteId === n.id && x.role === role && !x.gone)) {
+    try {
+      const k = await pkDerive(o.code);
+      await pkApi('PUT', `/${o.id}/data`, { owner: o.o, raw: await cSeal(k.key, await pkLinkPack(link, o.title)) });
+      o.t = link.t;
+    } catch (err) { if (err.status === 404) o.gone = err.message; }
+  }
+  pkSaveOwn();
+}
+async function pkLinkStopped(n) {
+  const mine = pkOwn.filter((x) => x.link && x.noteId === n.id);
+  for (const o of mine) await pkApi('DELETE', '/' + o.id, { owner: o.o }).catch(() => {});
+  if (mine.length) { pkOwn = pkOwn.filter((x) => !mine.includes(x)); pkSaveOwn(); }
+}
+// „Code“-Knopf im Freigabe-Fenster (Live-Notizen und Diagramme)
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#sh-dlg [data-pkf]');
+  if (!b || !note) return;
+  $('#sh-dlg').close();
+  pkFreigabe(note, b.dataset.pkf);
+});
+const pkCodesFor = (n, role) => pkOwn.filter((o) => o.link && o.noteId === n.id && o.role === role && !o.gone).length;
