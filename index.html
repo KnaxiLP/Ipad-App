@@ -17,6 +17,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <!-- Farbthema und Hell/Dunkel sofort setzen (sonst blitzt kurz das Standard-Blau auf) -->
+  <script>try { var sp = localStorage.getItem('syncPending'); if (sp) { sp = JSON.parse(sp); for (var sk in sp.set) { if (sp.set[sk] === null) localStorage.removeItem(sk); else localStorage.setItem(sk, sp.set[sk]); } localStorage.removeItem('syncPending'); localStorage.setItem('syncApplied', JSON.stringify({ from: sp.from || '', at: Date.now() })); } } catch (e) {}</script>
   <script>try { var d = document.documentElement, t = JSON.parse(localStorage.getItem('theme') || '"auto"'); d.dataset.palette = JSON.parse(localStorage.getItem('palette') || '"orbit"'); if (t !== 'auto') d.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -689,6 +690,7 @@
   <script src="bilder.js"></script>
   <script src="konto.js"></script>
   <script src="cloud.js"></script>
+  <script src="sync.js"></script>
   <script src="rueckholen.js"></script>
   <script src="live.js"></script>
   <script src="seitenleiste.js"></script>

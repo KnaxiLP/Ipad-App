@@ -264,6 +264,11 @@ Seitenbilder und Einstellungen auf diesem Server sichern – mit Versionen zum Z
 - Speicher je Konto: 2048 MB. Ändern mit `Environment=ORBIT_CLOUD_QUOTA_MB=…` in der systemd-Unit.
   Ist die Platte fast voll (unter 5 GB frei), nimmt der Server nichts mehr an.
 - Alte Versionen werden automatisch ausgedünnt (die letzten 10, dann je Tag/Woche/Monat eine).
+- **Geräte-Abgleich** (ab App 11.39): Jedes Gerät eines Kontos lädt seine Änderungen als neue Version hoch und
+  holt sich die neueste. Dafür fragt die App alle ~30 s `GET /api/cloud/head` (nur die neueste Version, sehr klein).
+  Eine neue Version schickt die App mit `parent` (der Version, auf der sie aufbaut); ist inzwischen eine andere
+  die neueste, antwortet der Server mit 409 und die App gleicht erst ab. Ältere Server ohne `head`/`parent`
+  funktionieren weiter, nur ohne diesen Schutz bei gleichzeitigem Hochladen.
 - Wird ein Konto gelöscht, wird seine Cloud-Sicherung mitgelöscht.
 - Beim Start steht im Log: `Cloud-Sicherung: an`.
 

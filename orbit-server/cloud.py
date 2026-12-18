@@ -9,6 +9,9 @@ Ablage: cloud/<Konto>/<xx>/<Objekt-Kennung> neben den übrigen Daten, Verzeichni
 Alte Versionen werden ausgedünnt (die letzten 10, dann je Tag / Woche / Monat eine), und eine
 Version mit sehr vielen Notizen bleibt immer, damit ein leeres Gerät nichts „wegsichern“ kann.
 
+Geräte-Abgleich: GET head liefert nur die neueste Version (billig, wird oft abgefragt). POST snap mit
+„parent“ wird abgelehnt (409), wenn die neueste Version inzwischen eine andere ist.
+
 Einstellungen: ORBIT_CLOUD_QUOTA_MB (Standard 2048 MB je Konto).
 """
 import json
@@ -86,11 +89,20 @@ class Cloud:
     # ---------- Aktionen ----------
     def info(self, user):
         uid = user['id']
-        rows = self.db.execute('SELECT id, created, device, notes, size, manifest FROM cloud_snaps WHERE user=? ORDER BY created DESC',
+        rows = self.db.execute('SELECT id, created, device, notes, size, manifest FROM cloud_snaps WHERE user=? ORDER BY created DESC, rowid DESC',
                                (uid,)).fetchall()
         return {'keyring': self.keyring(uid), 'used': self.used(uid), 'quota': QUOTA,
                 'snapshots': [{'id': r[0], 'created': r[1] * 1000, 'device': r[2], 'notes': r[3], 'size': r[4], 'manifest': r[5]}
                               for r in rows]}
+
+    def latest(self, uid):
+        return self.db.execute('SELECT id, created, device, notes, manifest FROM cloud_snaps WHERE user=? ORDER BY created DESC, rowid DESC LIMIT 1',
+                               (uid,)).fetchone()
+
+    def head(self, user):
+        """Nur die neueste Version – für den Geräte-Abgleich, der oft nachsieht."""
+        r = self.latest(user['id'])
+        return {'latest': {'id': r[0], 'created': r[1] * 1000, 'device': r[2], 'notes': r[3], 'manifest': r[4]} if r else None}
 
     def put_keys(self, user, b):
         kr = b.get('keyring')
@@ -172,7 +184,14 @@ class Cloud:
         notes = b.get('notes') if isinstance(b.get('notes'), int) and 0 <= b.get('notes') < 1000000 else 0
         device = str(b.get('device') or '')[:60]
         need = set(refs) | {man}
+        parent = b.get('parent')
         with self.lock:
+            # Geräte-Abgleich: Die neue Version baut auf „parent“ auf. Hat inzwischen ein anderes Gerät
+            # eine Version hochgeladen, erst abgleichen – sonst gingen dessen Änderungen verloren.
+            if isinstance(parent, str):
+                r = self.latest(uid)
+                if (r[0] if r else '') != parent:
+                    raise CloudError(409, 'Inzwischen gibt es eine neuere Version', {'latest': r[0] if r else ''})
             self.limit(('snap', uid), SNAPS_PER_HOUR, 3600)
             sizes = dict(self.db.execute('SELECT id, size FROM cloud_objs WHERE user=?', (uid,)).fetchall())
             miss = sorted(need - set(sizes))
@@ -244,6 +263,8 @@ class Cloud:
         """p = Pfad nach /api/cloud. Gibt (status, antwort) zurück; antwort ist dict oder bytes."""
         if method == 'GET' and p == []:
             return 200, self.info(user)
+        if method == 'GET' and p == ['head']:
+            return 200, self.head(user)
         if method == 'PUT' and p == ['keys']:
             with self.lock:
                 return 200, self.put_keys(user, body(32 * 1024))

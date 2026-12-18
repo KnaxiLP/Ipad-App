@@ -5,6 +5,17 @@
 
 const CHANGELOG = [
   {
+    v: '11.39.0-beta', date: '2026-12-18', title: 'Geräte-Abgleich: überall der neueste Stand',
+    new: [
+      'Cloud wird zum Abgleich zwischen all deinen Geräten (iPad, Surface, Handy …): Beim Öffnen und laufend holt Orbit den neuesten Stand, Änderungen gehen kurz danach in die Cloud. Einschalten unter Einstellungen → Konto & Cloud.',
+      'Einstellbar je Gerät, was abgeglichen wird: Notizen & PDFs, Noten, Aufgaben, Stundenplan-Einstellungen, Werkzeuge & Handschrift, Aussehen & Widgets, Python und – wenn du willst – das Studio-Projekt mit Videos.',
+      'PDF-Seiten „beim Öffnen“ laden: spart Platz und Daten, z. B. auf dem Handy.',
+      'Offene Notiz, die woanders geändert wurde, wird automatisch neu geladen (nicht, während du darin schreibst). Geänderte Einstellungen übernimmt Orbit, sobald gerade nichts passiert.',
+      'Haben zwei Geräte dieselbe Notiz gleichzeitig geändert, gewinnt die neuere – die andere bleibt als „(Konflikt)“-Kopie erhalten. Viele Löschungen auf einmal hält Orbit an und fragt („Zurückholen“ oder „Ja, überall löschen“).',
+      'Nie abgeglichen: Passwörter, Untis-Zugang und Geräte-Eigenheiten wie Handballen-Erkennung oder Finger-Einstellungen.',
+    ],
+  },
+  {
     v: '11.38.4-beta', date: '2026-12-18', title: 'Kurzbefehl: „Immer erlauben“',
     fix: [
       'Datei aus dem Teilen-Menü kam erst nach Minuten an: Der Kurzbefehl wartete unsichtbar auf die Erlaubnis, den Orbit-Server zu erreichen. Die Anleitung in Einstellungen → „Dateien importieren“ sagt jetzt, dass man „Immer erlauben“ wählen soll, und erklärt, wie man es nachträglich umstellt.',

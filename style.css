@@ -2656,3 +2656,8 @@ body[data-note-tool="eraser"] #toolbar.tb-combo #size-group { display: flex; }
 .dbg-m { white-space: pre-wrap; word-break: break-word; min-width: 0; }
 .dbg-more { padding: 8px 14px; }
 @media (max-width: 700px) { .dbg-dlg { width: 100vw; height: 100dvh; border-radius: 0; } .dbg-c { width: 56px; } }
+
+/* Geräte-Abgleich */
+.sync-devs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sync-dev { white-space: nowrap; }
+.sync-settings select { font: inherit; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); max-width: 46%; }
