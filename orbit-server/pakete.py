@@ -72,6 +72,7 @@ class Pakete:
         self.lock = threading.Lock()
         self.hits = {}
         self.last_clean = 0
+        self.active = set()          # Kennungen, deren Upload gerade läuft – deren .part räumt clean() nie weg
 
     # ---------- Ablage ----------
     def _meta_path(self, pid):
@@ -142,7 +143,7 @@ class Pakete:
                     old = now - os.path.getmtime(os.path.join(self.root, f)) > 3600
                 except OSError:
                     continue
-                if old and (f.endswith('.part') or not os.path.exists(os.path.join(self.root, pid + '.json'))):
+                if old and pid not in self.active and (f.endswith('.part') or not os.path.exists(os.path.join(self.root, pid + '.json'))):
                     try:
                         os.remove(os.path.join(self.root, f))       # verwaist (z. B. Absturz mitten im Hochladen)
                     except OSError:
@@ -257,6 +258,8 @@ class Pakete:
         self._room(raw_len or 0, m.get('size', 0))
         path = os.path.join(self.root, pid + '.bin')
         tmp = path + '.part'
+        with self.lock:
+            self.active.add(pid)
         try:
             with open(tmp, 'wb') as fh:
                 size = read_to(fh, LIMITS['file'])
@@ -272,6 +275,8 @@ class Pakete:
                 m['meta'] = m.get('meta', '')
                 self._save(m)
         finally:
+            with self.lock:
+                self.active.discard(pid)
             try:
                 os.remove(tmp)
             except OSError:
