@@ -5,7 +5,7 @@
 // nur wer ihn kennt, kann Dateien in deinen Eingang legen oder abholen.
 
 let inboxKey = store.get('inboxKey', '');
-let inboxBusy = false, inboxSnooze = 0, inboxLast = store.get('inboxLast', 0);
+let inboxBusy = 0, inboxSnooze = 0, inboxLast = store.get('inboxLast', 0);
 const inboxBase = () => (orbitServer || '').replace(/\/+$/, '') + '/api/inbox';
 function inboxEnsureKey() {
   if (!inboxKey) {
@@ -20,29 +20,50 @@ const inboxSize = (b) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB
 const inboxKind = (f) => (f.type === 'application/pdf' ? 'pdf' : (f.type || '').startsWith('image/') ? 'image' : f.type === 'application/x-goodnotes' || /\.goodnotes$/i.test(f.name) ? 'goodnotes' : 'other');
 const INBOX_ICON = { pdf: '📄', image: '🖼️', goodnotes: '📓', other: '📦' };
 
-async function inboxFetch(path, opts) {
-  const r = await fetch(inboxBase() + path, { cache: 'no-store', ...opts });
+async function inboxFetch(path, opts, ms) {
+  // Zeitlimit: Eine Anfrage, die hängt (z. B. weil iPadOS Orbit beim Wechsel in den Kurzbefehl angehalten hat),
+  // darf das Nachsehen nicht minutenlang blockieren
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 12e3);
+  let r;
+  try { r = await fetch(inboxBase() + path, { cache: 'no-store', signal: ac.signal, ...opts }); }
+  finally { clearTimeout(tm); }
   if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch {} const e = new Error(m || 'HTTP ' + r.status); e.status = r.status; throw e; }
   return r;
 }
 
 // ---- nachsehen, ob etwas angekommen ist ----
-async function inboxCheck(force) {
-  if (!inboxKey || !orbitServer || inboxBusy || document.hidden || !navigator.onLine) return;
-  if (!force && (Date.now() < inboxSnooze || document.querySelector('dialog[open]'))) return;
-  inboxBusy = true;
+// Ein anderer offener Dialog (Einstellungen o. Ä.) verschiebt die Frage nur, bis er zu ist – die Notiz-Bibliothek nicht.
+// „Später“ gilt nur für die Dateien, die gerade da waren; neue Dateien werden sofort gemeldet.
+let inboxSnoozed = new Set(), inboxWaiting = false, inboxSeq = 0;
+const inboxBlocker = () => [...document.querySelectorAll('dialog[open]')].find((d) => d.id !== 'notes-dialog' && d.id !== 'inbox-dialog');
+async function inboxCheck(force, why) {
+  if (!inboxKey || !orbitServer || document.hidden || !navigator.onLine) return;
+  if (inboxBusy && Date.now() - inboxBusy < 15e3) return;
+  if (!force && inboxBlocker()) { inboxWaiting = true; return; }
+  const seq = ++inboxSeq;
+  inboxBusy = Date.now();
+  const t0 = performance.now();
   try {
     const { files } = await (await inboxFetch(`/list?k=${encodeURIComponent(inboxKey)}`)).json();
-    if (files && files.length) {
-      inboxLast = Math.max(inboxLast, ...files.map((f) => f.at || 0));
+    if (seq !== inboxSeq) return;
+    const all = files || [];
+    if (window.dbgLog && (all.length || why)) dbgLog('NETZ', `Eingang (${why || 'Intervall'}): ${all.length} Datei(en), ${Math.round(performance.now() - t0)} ms`);
+    const fresh = all.filter((f) => !inboxSnoozed.has(f.id) || Date.now() >= inboxSnooze);
+    if (all.length) {
+      inboxLast = Math.max(inboxLast, ...all.map((f) => f.at || 0));
       store.set('inboxLast', inboxLast);
-      inboxShow(files);
+    }
+    if (fresh.length && (force || !inboxDlg || !inboxDlg.open)) {      // offenen Eingangs-Dialog nicht mitten im Antippen neu bauen
+      if (!force && inboxBlocker()) inboxWaiting = true;
+      else inboxShow(all);
     }
     inboxStatus('ok');
   } catch (err) {
+    if (seq !== inboxSeq) return;
+    if (window.dbgLog) dbgLog('NETZ', `Eingang (${why || 'Intervall'}): Fehler ${err.status || err.name || ''} nach ${Math.round(performance.now() - t0)} ms`);
     inboxStatus(err.status === 501 || err.status === 404 ? 'old' : 'off');
   } finally {
-    inboxBusy = false;
+    if (seq === inboxSeq) inboxBusy = 0;
   }
 }
 
@@ -85,7 +106,7 @@ function inboxShow(files) {
     btn('Verwerfen', 'link danger-text', async (r) => { await inboxDelete(f); inboxDone(r); });
     list.append(row);
   }
-  inboxDlg.querySelector('[data-later]').addEventListener('click', () => { inboxSnooze = Date.now() + 10 * 60e3; inboxDlg.close(); });
+  inboxDlg.querySelector('[data-later]').addEventListener('click', () => { files.forEach((f) => inboxSnoozed.add(f.id)); inboxSnooze = Date.now() + 10 * 60e3; inboxDlg.close(); });
   if (!inboxDlg.open) inboxDlg.showModal();
 }
 function inboxDone(row) {
@@ -100,7 +121,7 @@ async function inboxImport(f, mode, row, b) {
   b.disabled = true;
   b.textContent = 'Lädt …';
   try {
-    const blob = await (await inboxFetch(`/get?k=${encodeURIComponent(inboxKey)}&id=${encodeURIComponent(f.id)}`)).blob();
+    const blob = await (await inboxFetch(`/get?k=${encodeURIComponent(inboxKey)}&id=${encodeURIComponent(f.id)}`, {}, 15 * 60e3)).blob();
     const file = new File([blob], f.name, { type: f.type });
     const kind = inboxKind(f);
     inboxDlg.close();
@@ -132,11 +153,23 @@ async function inboxImport(f, mode, row, b) {
   }
 }
 
-// wann nachsehen: beim Start, wenn Orbit wieder in den Vordergrund kommt, und alle 20 s solange offen
-setTimeout(() => inboxCheck(), 1500);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => inboxCheck(), 300); });
-window.addEventListener('focus', () => inboxCheck());
-setInterval(() => inboxCheck(), 20e3);
+// wann nachsehen: beim Start, wenn Orbit wieder in den Vordergrund kommt (mehrmals kurz hintereinander –
+// der Kurzbefehl kann noch beim Hochladen sein), sobald ein Dialog zugeht, und alle 10 s solange offen
+function inboxBurst(why) {
+  inboxSeq++;                    // eine vor dem Wechsel angefangene, hängende Anfrage zählt nicht mehr
+  inboxBusy = 0;
+  for (const ms of [300, 2500, 6000, 12000]) setTimeout(() => inboxCheck(false, why), ms);
+}
+setTimeout(() => inboxCheck(false, 'Start'), 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) inboxBurst('zurück in Orbit'); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) inboxBurst('zurück in Orbit'); });
+window.addEventListener('focus', () => inboxCheck(false, 'Fokus'));
+document.addEventListener('close', (e) => {
+  if (e.target.id === 'inbox-dialog' || !inboxWaiting) return;
+  inboxWaiting = false;
+  setTimeout(() => inboxCheck(false, 'Dialog zu'), 250);
+}, true);
+setInterval(() => inboxCheck(), 10e3);
 
 // ---------- Einrichtung (Einstellungen → Dateien importieren) ----------
 let inboxState = '';

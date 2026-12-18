@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.38.3-beta', date: '2026-12-18', title: 'Import aus dem Teilen-Menü sofort da',
+    fix: [
+      'Dateien vom Kurzbefehl „In Orbit importieren“ tauchten oft erst nach Minuten auf: Solange die Notiz-Bibliothek offen war, hat Orbit gar nicht nachgesehen. Jetzt erscheint die Datei ein paar Sekunden nach dem Zurückwechseln.',
+      'Eine Anfrage, die beim Wechsel in die Kurzbefehle-App hängen blieb, blockiert das Nachsehen nicht mehr. Ist gerade ein anderes Fenster offen, kommt die Frage, sobald es zu ist.',
+      '„Später“ gilt nur noch für die Dateien, die gerade da waren – neue Dateien werden sofort gemeldet.',
+    ],
+  },
+  {
     v: '11.38.2-beta', date: '2026-12-18', title: 'Offenes Textfeld zoomt mit',
     fix: [
       'Zoomen, während ein Textfeld offen ist: Der Text behielt optisch die alte Größe (er wurde nur beim Schließen richtig). Jetzt zoomt er sofort mit – auch beim Drehen des iPads und mit der Seitenleiste.',
