@@ -262,8 +262,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 raise ApiError(400, 'Ungültige Übertragung')
             if size == 0:
-                while self.rfile.readline(1000) not in (b'\r\n', b'\n', b''):   # evtl. Trailer-Zeilen bis zur Leerzeile
-                    pass
+                for _ in range(32):          # evtl. Trailer-Zeilen bis zur Leerzeile – höchstens 32 (sonst hielte ein Client den Thread endlos fest)
+                    if self.rfile.readline(1000) in (b'\r\n', b'\n', b''):
+                        break
+                else:
+                    raise ApiError(400, 'Ungültige Übertragung')
                 return total
             if total + size > limit:
                 raise ApiError(413, 'Zu groß')
