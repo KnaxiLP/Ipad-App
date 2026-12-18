@@ -513,7 +513,7 @@ async function dbgShare() {
   const d = new Date();
   const name = `Orbit-Debug-Log-${d.getFullYear()}-${dbgPad(d.getMonth() + 1)}-${dbgPad(d.getDate())}-${dbgPad(d.getHours())}${dbgPad(d.getMinutes())}.txt`;
   const f = new File([dbgText()], name, { type: 'text/plain' });
-  if (typeof shareFiles === 'function') return shareFiles([f], 'Orbit-Debug-Log');
+  if (typeof shareFiles === 'function') return shareFiles([f]);   // ohne Titel – iPadOS legt sonst eine zusätzliche „Text.txt“ an
   const a = document.createElement('a');
   a.href = URL.createObjectURL(f); a.download = name; a.click();
 }

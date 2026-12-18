@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.38.4-beta', date: '2026-12-18', title: 'Kurzbefehl: „Immer erlauben“',
+    fix: [
+      'Datei aus dem Teilen-Menü kam erst nach Minuten an: Der Kurzbefehl wartete unsichtbar auf die Erlaubnis, den Orbit-Server zu erreichen. Die Anleitung in Einstellungen → „Dateien importieren“ sagt jetzt, dass man „Immer erlauben“ wählen soll, und erklärt, wie man es nachträglich umstellt.',
+      'Debug-Log teilen legt keine zusätzliche „Text.txt“ mehr an.',
+    ],
+  },
+  {
     v: '11.38.3-beta', date: '2026-12-18', title: 'Import aus dem Teilen-Menü sofort da',
     fix: [
       'Dateien vom Kurzbefehl „In Orbit importieren“ tauchten oft erst nach Minuten auf: Solange die Notiz-Bibliothek offen war, hat Orbit gar nicht nachgesehen. Jetzt erscheint die Datei ein paar Sekunden nach dem Zurückwechseln.',

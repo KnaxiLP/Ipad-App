@@ -187,6 +187,8 @@ function renderInboxSettings() {
   if (!box) return;
   if (!orbitServer) { box.innerHTML = '<div class="card"><p>Dafür braucht Orbit einen Server (Einstellungen → Klasse → Server).</p></div>'; return; }
   const url = inboxPutUrl();
+  let host = 'deinen Server';
+  try { host = new URL(orbitServer).host; } catch {}
   const copyBtn = (id, text) => `<button type="button" class="btn small" data-copy="${id}">${text}</button>`;
   box.innerHTML = '<div class="card ib-intro"><p><b>So bekommst du im Teilen-Menü „In Orbit importieren“</b> – zum Beispiel in der Dateien-App, in Safari, Mail oder Fotos. Einmal einrichten (≈ 3 Minuten), danach: <b>Teilen → In Orbit importieren → Orbit öffnen</b>.</p>' +
     '<p id="ib-status" class="ib-status">Prüfe …</p></div>' +
@@ -201,7 +203,9 @@ function renderInboxSettings() {
     `<li>In der Aktion auf das blaue <b>URL</b> tippen und die Adresse einfügen ${copyBtn('url', '📋 kopieren')}</li>` +
     '<li>In der Aktion rechts auf den kleinen <b>Pfeil ›</b> bzw. <b>„Mehr anzeigen“</b> tippen:<ul><li><b>Methode</b> → <b>POST</b></li><li><b>Haupttext anfordern</b> (bzw. „Anfragetext“) → <b>Datei</b></li><li>bei <b>Datei</b> tippen → <b>Kurzbefehleingabe</b> wählen</li></ul></li>' +
     '<li><i>(Empfohlen)</i> Damit sich Orbit danach gleich öffnet: noch eine Aktion <b>URL öffnen</b> hinzufügen und als URL <code>webapp://knaxilp.github.io/Ipad-App/</code> eintragen. <span class="muted">Geht nur, wenn Orbit auf dem Home-Bildschirm ist. Alternativ: <b>Mitteilung anzeigen</b> mit „In Orbit bereit ✓“.</span></li>' +
-    '<li><b>Fertig</b> tippen. Ausprobieren: in der Dateien-App eine PDF lange drücken → <b>Teilen</b> → <b>In Orbit importieren</b> – Orbit öffnet sich und fragt, was mit der Datei passieren soll.</li></ol>' +
+    '<li><b>Fertig</b> tippen. Ausprobieren: in der Dateien-App eine PDF lange drücken → <b>Teilen</b> → <b>In Orbit importieren</b> – Orbit öffnet sich und fragt, was mit der Datei passieren soll.</li>' +
+    `<li><b>Wichtig – „Immer erlauben“:</b> Beim ersten Ausprobieren fragt iPadOS, ob der Kurzbefehl auf <b>${host}</b> zugreifen darf. <span class="muted">Nimm <b>„Immer erlauben“</b>, nicht „Einmal erlauben“. Sonst kommt die Frage jedes Mal wieder, und aus dem Teilen-Menü sieht man sie oft nicht: Der Kurzbefehl wartet dann unsichtbar, und die Datei kommt erst an, wenn du die Kurzbefehle-App öffnest.</span></li></ol>` +
+    `<details class="ib-more"><summary>Datei kommt nicht oder erst nach Minuten an?</summary><p>Fast immer wartet der Kurzbefehl auf die Erlaubnis für <b>${host}</b>. Öffne die <b>Kurzbefehle-App</b>: Steht dort eine Frage, wähle <b>„Immer erlauben“</b>. Falls schon einmal „Einmal erlauben“ gewählt wurde: Kurzbefehl lange drücken → <b>Details</b> (ⓘ) → <b>Datenschutz</b> → zurücksetzen, dann einmal aus der Kurzbefehle-App starten und <b>„Immer erlauben“</b> nehmen. Danach kommt die Datei sofort an.</p></details>` +
     '<details class="ib-more"><summary>Tipp: Dateinamen mitschicken</summary><p>Ohne Namen heißt die Datei „Geteilt 11.12. 09:41“. Wer den echten Namen will: in Schritt 5 hinter die Adresse noch <code>&amp;name=</code> schreiben, dann über der Tastatur <b>Kurzbefehleingabe</b> einfügen, sie antippen und <b>Name</b> wählen.</p></details>' +
     '<div class="ib-actions"><button type="button" class="btn small" id="ib-test">Verbindung testen</button><button type="button" class="btn small link danger-text" id="ib-newkey">Neue Adresse erstellen</button></div>' +
     '<p class="muted small-text set-note">Die Datei liegt nur kurz auf deinem Server: Orbit löscht sie nach dem Import, sonst verschwindet sie nach 48 Stunden. Bis 150 MB pro Datei. Auf dem Surface brauchst du das nicht – dort einfach „… → PDF oder Bild als Seiten“.</p>';
