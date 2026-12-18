@@ -2920,11 +2920,11 @@ const blockScroll = (e) => {
   if (!e.target.closest || !(e.target.closest('.page-live') || (!e.target.isConnected && [...e.touches].some((t) => t.touchType === 'stylus')))) return;
   // Stift oder Handballen dürfen nicht scrollen. Ob eine Berührung der Ballen ist, wird beim Aufsetzen
   // entschieden (nach Größe) – danach bleibt es für diese Berührung so.
-  if (e.type === 'touchstart') for (const t of e.changedTouches) if (t.touchType !== 'stylus' && touchIsPalm(2 * (t.radiusX || 0), 2 * (t.radiusY || 0))) palmTouchIds.add(t.identifier);
+  if (e.type === 'touchstart') for (const t of e.changedTouches || []) if (t.touchType !== 'stylus' && touchIsPalm(2 * (t.radiusX || 0), 2 * (t.radiusY || 0))) palmTouchIds.add(t.identifier);
   if (fingerDraw || [...e.touches].some((t) => t.touchType === 'stylus' || palmTouchIds.has(t.identifier))) e.preventDefault();
 };
 const palmTouchIds = new Set();
-const palmTouchEnd = (e) => { for (const t of e.changedTouches) palmTouchIds.delete(t.identifier); if (!e.touches.length) palmTouchIds.clear(); };
+const palmTouchEnd = (e) => { for (const t of e.changedTouches || []) palmTouchIds.delete(t.identifier); if (!e.touches || !e.touches.length) palmTouchIds.clear(); };
 document.addEventListener('touchend', palmTouchEnd, true);
 document.addEventListener('touchcancel', palmTouchEnd, true);
 pagesBox.addEventListener('touchstart', blockScroll, { passive: false });

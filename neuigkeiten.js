@@ -5,6 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.38.0-beta', date: '2026-12-18', title: 'Debug-Log zur Fehlersuche',
+    neu: [
+      'Einstellungen → „Fehlersuche (Debug-Log)“: zeichnet auf Wunsch sehr genau auf, was in der App passiert – Fehler, Netz-Anfragen, jede Berührung mit Stift und Finger (und ob das Scrollen gesperrt wurde), Handballen-Entscheidungen, Zoom, Scrollen, Striche, Textfelder, Notizen, Live-Abgleich, Cloud, Werkzeugleiste und Ruckler.',
+      'Genauigkeit „Normal“ oder „Ausführlich“ (jede einzelne Bewegung). Das Log bleibt auch nach einem Neustart oder Absturz erhalten (bis 30 000 Einträge).',
+      'Ansehen mit Filtern nach Bereichen und Suche, als Textdatei teilen oder kopieren. Der rote ⚑-Knopf setzt eine Markierung „hier ist gerade etwas schiefgegangen“ samt aktuellem Zustand.',
+      'Datenschutz: keine Passwörter, Schlüssel, Link-Tokens, keine Texte aus Notizen und keine getippten Buchstaben.',
+    ],
+  },
+  {
     v: '11.37.4-beta', date: '2026-12-16', title: 'Text-Werkzeug verschiebt nur ausgewählte Felder',
     fix: [
       'Text-Werkzeug: Ziehen auf einem Textfeld verschiebt es nicht mehr aus Versehen – mit dem Finger scrollt die Seite, mit dem Stift passiert nichts. Verschieben wie bei allen anderen Werkzeugen: Feld antippen (ausgewählt) und am Rahmen ziehen, oder mit Lasso/Auswahl.',

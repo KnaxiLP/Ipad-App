@@ -98,6 +98,8 @@ const SET_PAGES = [
     sub: () => 'Hausaufgaben & Schulaufgaben teilen' },
   { id: 'import', title: 'Dateien importieren (iPad)', color: '#64d2ff', icon: SET_ICON('<path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M5 14.5v4a2 2 0 002 2h10a2 2 0 002-2v-4"/>'),
     sub: () => (typeof inboxKey !== 'undefined' && inboxKey ? 'Teilen → „In Orbit importieren“' : 'Kurzbefehl fürs Teilen-Menü einrichten') },
+  { id: 'debug', title: 'Fehlersuche (Debug-Log)', color: '#ff453a', icon: SET_ICON('<path d="M9 7.5V6a3 3 0 016 0v1.5"/><rect x="7" y="7.5" width="10" height="11" rx="5"/><path d="M12 11v7.5M3.5 12.5H7M17 12.5h3.5M4.5 7.5l2.8 2M19.5 7.5l-2.8 2M4.5 18l2.8-2M19.5 18l-2.8-2"/>'),
+    sub: () => (typeof dbg !== 'undefined' && dbg.on ? `Läuft · ${dbg.lines.length.toLocaleString('de-DE')} Einträge` : 'Aus') },
   { id: '#info', title: 'Updates & Datensicherung', color: '#8e8e93', icon: SET_ICON('<path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 19.5h14"/>'),
     sub: () => 'Version, Update-Log, Sicherung' }
 ];
@@ -111,6 +113,7 @@ function showSetPage(id) {
   $('.content').scrollTop = 0;
   if (!setPage) renderSetCats();
   if (setPage === 'import' && typeof renderInboxSettings === 'function') renderInboxSettings();
+  if (setPage === 'debug' && typeof renderDebugSettings === 'function') renderDebugSettings();
 }
 function renderSetCats() {
   const box = $('#set-cats');
