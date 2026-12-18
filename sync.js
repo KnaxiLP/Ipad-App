@@ -41,7 +41,7 @@ const SYNC_DEVICE = new Set(['untisPass', 'accountToken', 'account', 'cloudKey',
   'fingerDraw', 'penPressure', 'slWidth', 'slTab', 'slNote', 'slFolder', 'slHwSu', 'noteTool', 'noteColors', 'toolSizes', 'shapeKind', 'laserMode',
   'kmLastType', 'kmLastTypeFree', 'kmClip', 'pyCurrent', 'ppRecent', 'ppPinned', 'ppMode', 'vpSpeed', 'clSeen', 'orbitMe', 'orbitLinked',
   'orbitClasses', 'orbitHidden', 'orbitServer', 'shPending', 'lvPending', 'snKey', 'examView', 'todoList', 'hwFilter', 'graphPts', 'graphOpts',
-  'graphMode', 'graphEq', 'notesFolder', 'widgetsV2', 'linkInBrowser']);
+  'graphMode', 'graphEq', 'notesFolder', 'widgetsV2', 'linkInBrowser', 'pkOwn', 'pkPending']);
 const syncDeviceKey = (k) => SYNC_DEVICE.has(k) || /^(dbg|cloud|sync|orbitShareLast_)/.test(k) || /pass|token|secret/i.test(k);
 const syncCatOf = (k) => SYNC_CAT_OF[k] || (/^sn[A-Z]/.test(k) ? 'notes' : /^km[A-Z]/.test(k) ? 'tools' : /^w[A-Z]/.test(k) ? 'look' : /^untis/.test(k) ? 'school' : 'extra');
 

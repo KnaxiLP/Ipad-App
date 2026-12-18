@@ -12,7 +12,7 @@
 // automatische Sicherung an und fragt. Wiederherstellen löscht keine Notizen auf dem Gerät.
 
 const CLOUD_SKIP = new Set(['untisPass', 'accountToken', 'account', 'cloudKey', 'cloudState', 'cloudCache',
-  'view', 'currentNote', 'untisCache', 'bannerClosed', 'orbitOutbox', 'orbitPendingCode', 'ppPos', 'tgLast']);
+  'view', 'currentNote', 'untisCache', 'bannerClosed', 'orbitOutbox', 'orbitPendingCode', 'ppPos', 'tgLast', 'pkOwn', 'pkPending']);
 const CLOUD_DEVICE_KEYS = ['untisPass', 'accountToken', 'account', 'cloudKey', 'cloudState', 'cloudCache'];
 const PW_ITER = 600000, RC_ITER = 100000;
 

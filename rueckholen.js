@@ -16,7 +16,7 @@ const RP_CATS = [
   { id: 'home', name: 'Startseite & Widgets', keys: ['widgets', 'widgetsV2', 'wMemo', 'wTimer', 'wHoliday'] }
 ];
 // gehören zum Gerät bzw. zur Anmeldung – nie aus einer Sicherung übernehmen
-const RP_NEVER = new Set(['untisPass', 'accountToken', 'account', 'cloudKey', 'cloudState', 'cloudCache', 'orbitMe', 'orbitLinked',
+const RP_NEVER = new Set(['pkOwn', 'pkPending', 'untisPass', 'accountToken', 'account', 'cloudKey', 'cloudState', 'cloudCache', 'orbitMe', 'orbitLinked',
   'view', 'currentNote', 'untisCache', 'bannerClosed', 'orbitOutbox', 'orbitPendingCode', 'clSeen']);
 const RP_CAT_KEYS = new Set(RP_CATS.flatMap((c) => c.keys));
 const rpIsSetting = (k) => !RP_CAT_KEYS.has(k) && !RP_NEVER.has(k) && !k.startsWith('orbitShareLast_');

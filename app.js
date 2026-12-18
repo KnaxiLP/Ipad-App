@@ -496,7 +496,7 @@ async function buildBackupFile() {
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     // Untis-Passwort, Konto-Anmeldung und Cloud-Schlüssel nie in die Sicherungsdatei
-    if (['untisPass', 'accountToken', 'cloudKey', 'cloudState', 'cloudCache'].includes(k)) continue;
+    if (['untisPass', 'accountToken', 'cloudKey', 'cloudState', 'cloudCache', 'pkOwn', 'pkPending'].includes(k)) continue;
     local[k] = localStorage.getItem(k);
   }
   // Notizen MÜSSEN lesbar sein – sonst keine Sicherung (früher entstand still eine ohne Notizen)

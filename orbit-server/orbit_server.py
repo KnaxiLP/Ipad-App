@@ -77,6 +77,13 @@ try:
 except ImportError:
     INBOX = None
 
+# Orbit-Pakete (pakete.py) – Notizen per Code weitergeben (einmal, mehrmals, dauerhaft)
+try:
+    from pakete import Pakete, PaketError
+    PAKETE = Pakete(os.path.join(os.path.dirname(os.path.abspath(DATA)), 'pakete')) if INBOX else None
+except ImportError:
+    PAKETE = None
+
 
 def now_ms():
     return int(time.time() * 1000)
@@ -201,7 +208,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Vary', 'Origin')
             self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-            self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Orbit-Member, X-Orbit-Token, Authorization')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Orbit-Member, X-Orbit-Token, X-Orbit-Owner, Authorization')
+            self.send_header('Access-Control-Expose-Headers', 'X-Orbit-Ver, X-Orbit-Member')
             self.send_header('Access-Control-Max-Age', '86400')
 
     def reply(self, status, obj):
@@ -235,8 +243,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Content-Length', str(size))
             self.send_header('Cache-Control', 'no-store')
+            for k, v in (getattr(f, 'headers', None) or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             shutil.copyfileobj(fh, self.wfile, 1024 * 1024)
+        after = getattr(f, 'after', None)
+        if after:
+            after()
 
     def read_to(self, out, limit):
         # Body stückweise in eine Datei schreiben (Content-Length oder chunked) – gibt die Länge zurück
@@ -262,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 raise ApiError(400, 'Ungültige Übertragung')
             if size == 0:
-                for _ in range(32):          # evtl. Trailer-Zeilen bis zur Leerzeile – höchstens 32 (sonst hielte ein Client den Thread endlos fest)
+                for _ in range(33):          # evtl. Trailer-Zeilen bis zur Leerzeile – höchstens 32 Trailer + Leerzeile (sonst hielte ein Client den Thread endlos fest)
                     if self.rfile.readline(1000) in (b'\r\n', b'\n', b''):
                         break
                 else:
@@ -356,6 +369,15 @@ class Handler(BaseHTTPRequestHandler):
                     status, out = INBOX.route(method, parts[2:], parse_qs(url.query), self.raw_len(), self.read_to, self.client_ip())
                 except InboxError as e:
                     raise ApiError(e.status, e.msg)
+                return self.reply_file(status, out) if isinstance(out, FileOut) else self.reply(status, out)
+            if len(parts) >= 2 and parts[1] == 'pkg':
+                if not PAKETE:
+                    raise ApiError(501, 'Pakete sind auf diesem Server nicht eingerichtet (pakete.py fehlt)')
+                try:
+                    status, out = PAKETE.route(method, parts[2:], parse_qs(url.query), lambda limit: self.body(limit), self.raw_len(),
+                                               self.read_to, self.client_ip(), (self.headers.get('X-Orbit-Owner') or '').strip())
+                except PaketError as e:
+                    return self.reply(e.status, {'error': e.msg, **e.extra})
                 return self.reply_file(status, out) if isinstance(out, FileOut) else self.reply(status, out)
             if len(parts) >= 2 and parts[1] == 'live':
                 return self.live_route(method, parts[2:], parse_qs(url.query))
@@ -728,4 +750,5 @@ if __name__ == '__main__':
     print('Cloud-Sicherung:', 'an' if CLOUD else 'aus (cloud.py fehlt)')
     print('Live-Notizen:', 'an' if LIVE else 'aus (livenotes.py fehlt)')
     print('Datei-Eingang:', 'an' if INBOX else 'aus (inbox.py fehlt)')
+    print('Pakete (.orbit per Code):', 'an' if PAKETE else 'aus (pakete.py fehlt)')
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()

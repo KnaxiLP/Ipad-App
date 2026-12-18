@@ -5,6 +5,16 @@
 
 const CHANGELOG = [
   {
+    v: '11.40.0-beta', date: '2026-12-18', title: 'Kopie verschicken: .orbit-Datei und Codes',
+    new: [
+      'Neues Dateiformat .orbit: Notizen mit allen Seiten, PDFs und Bildern in einer Datei – per AirDrop, Mail oder Nachrichten verschicken und in Orbit wieder öffnen (Bibliothek → Neu → Orbit-Datei öffnen, oder über den Kurzbefehl).',
+      'Per Code verschicken (Notiz-Menü → Kopie verschicken): einmal, mehrmals oder dauerhaft wie ein Klassen-Code – bei „dauerhaft“ bekommen alle deine Änderungen als neue Version.',
+      'Absicherung nach Wahl: keine, ein 2-stelliger Bestätigungscode, den du sagst, oder du bestätigst jede Anfrage selbst (beide sehen dieselbe Zahl).',
+      'Ganze Ordner verschicken (Ordner-Menü). Empfangen: Neu → Mit Code empfangen, „Link einfügen“ oder den Link öffnen.',
+      'Ende-zu-Ende verschlüsselt: Der Server sieht weder Titel noch Inhalt. „Meine Freigaben“ zeigt, wer was abgeholt hat – dort lässt sich jede Freigabe beenden.',
+    ],
+  },
+  {
     v: '11.39.0-beta', date: '2026-12-18', title: 'Geräte-Abgleich: überall der neueste Stand',
     new: [
       'Cloud wird zum Abgleich zwischen all deinen Geräten (iPad, Surface, Handy …): Beim Öffnen und laufend holt Orbit den neuesten Stand, Änderungen gehen kurz danach in die Cloud. Einschalten unter Einstellungen → Konto & Cloud.',

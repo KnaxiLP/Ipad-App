@@ -17,8 +17,8 @@ function inboxEnsureKey() {
 }
 const inboxPutUrl = () => `${inboxBase()}/put?k=${inboxEnsureKey()}`;
 const inboxSize = (b) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB');
-const inboxKind = (f) => (f.type === 'application/pdf' ? 'pdf' : (f.type || '').startsWith('image/') ? 'image' : f.type === 'application/x-goodnotes' || /\.goodnotes$/i.test(f.name) ? 'goodnotes' : 'other');
-const INBOX_ICON = { pdf: '📄', image: '🖼️', goodnotes: '📓', other: '📦' };
+const inboxKind = (f) => (f.type === 'application/x-orbit' || /\.orbit$/i.test(f.name) ? 'orbit' : f.type === 'application/pdf' ? 'pdf' : (f.type || '').startsWith('image/') ? 'image' : f.type === 'application/x-goodnotes' || /\.goodnotes$/i.test(f.name) ? 'goodnotes' : 'other');
+const INBOX_ICON = { pdf: '📄', image: '🖼️', goodnotes: '📓', orbit: '🪐', other: '📦' };
 
 async function inboxFetch(path, opts, ms) {
   // Zeitlimit: Eine Anfrage, die hängt (z. B. weil iPadOS Orbit beim Wechsel in den Kurzbefehl angehalten hat),
@@ -100,7 +100,7 @@ function inboxShow(files) {
       row.querySelector('small').textContent += ' · dieses Format kann Orbit nicht öffnen';
     } else {
       btn('Neue Notiz', 'primary', (r, b) => inboxImport(f, 'new', r, b));
-      if (target && kind !== 'goodnotes') btn(kind === 'pdf' ? `Seiten in „${tname}“` : `Als Seite in „${tname}“`, '', (r, b) => inboxImport(f, 'into', r, b));
+      if (target && kind !== 'goodnotes' && kind !== 'orbit') btn(kind === 'pdf' ? `Seiten in „${tname}“` : `Als Seite in „${tname}“`, '', (r, b) => inboxImport(f, 'into', r, b));
       if (target && kind === 'image') btn('Als Bild auf die Seite', '', (r, b) => inboxImport(f, 'element', r, b));
     }
     btn('Verwerfen', 'link danger-text', async (r) => { await inboxDelete(f); inboxDone(r); });
@@ -127,7 +127,8 @@ async function inboxImport(f, mode, row, b) {
     inboxDlg.close();
     if (document.body.dataset.view !== 'notes') showView('notes');
     if ($('#notes-dialog') && $('#notes-dialog').open) $('#notes-dialog').close();
-    if (kind === 'goodnotes') await importGoodnotes(file, true);
+    if (kind === 'orbit') await pkImportFile(file);
+    else if (kind === 'goodnotes') await importGoodnotes(file, true);
     else if (kind === 'pdf') await (mode === 'new' ? importPdf(file) : insertPdfPages(file));
     else if (kind === 'image') {
       if (mode === 'new') {

@@ -4449,7 +4449,9 @@ $('#import-file').addEventListener('change', async (e) => {
   if (!file) return;
   const name = file.name.toLowerCase();
   try {
-    if (name.endsWith('.goodnotes')) {
+    if (name.endsWith('.orbit') && typeof pkImportFile === 'function') {
+      await pkImportFile(file);
+    } else if (name.endsWith('.goodnotes')) {
       try { await importGoodnotes(file, importAsNote); } catch (err) {
         console.error(err);
         alert('Diese Goodnotes-Datei ließ sich nicht lesen' + (err && err.message ? ` (${err.message})` : '') + '.\n\nAusweg: In Goodnotes Teilen → Exportieren → PDF und die PDF hier importieren.');

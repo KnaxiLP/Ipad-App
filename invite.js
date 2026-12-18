@@ -109,6 +109,7 @@ const LINK_IN = (() => {
   const q = new URLSearchParams(location.search);
   if (q.get('live') && q.get('t')) return { kind: 'live', url: `${appBase()}?live=${encodeURIComponent(q.get('live'))}&t=${encodeURIComponent(q.get('t'))}` };
   if (q.get('doc') && q.get('t')) return { kind: 'doc', url: `${appBase()}?doc=${encodeURIComponent(q.get('doc'))}&t=${encodeURIComponent(q.get('t'))}` };
+  if (q.get('pkg')) return { kind: 'pkg', url: `${appBase()}?pkg=${encodeURIComponent(q.get('pkg'))}` };
   return null;
 })();
 // solange gefragt wird, öffnen teilen.js / live.js den Link nicht selbst
@@ -117,7 +118,7 @@ window.linkGate = !!(LINK_IN && !isStandalone && !store.get('linkInBrowser', fal
 function linkChooser(step) {
   let dlg = $('#link-chooser');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'link-chooser'; dlg.className = 'install-guide'; document.body.append(dlg); }
-  const what = LINK_IN.kind === 'live' ? 'Geteilte Notiz' : 'Geteiltes Diagramm';
+  const what = LINK_IN.kind === 'live' ? 'Geteilte Notiz' : LINK_IN.kind === 'pkg' ? 'Notiz für dich' : 'Geteiltes Diagramm';
   const where = APPLE_TOUCH ? 'auf dem Home-Bildschirm' : 'im Startmenü bzw. auf dem Desktop';
   dlg.innerHTML = '<div class="ig-head"><img src="icons/icon-192.png" alt="" class="ig-icon"><div><h2>' + what + '</h2><p class="muted">' +
     (step === 'copied' ? 'Link ist kopiert ✓' : 'Wo möchtest du sie öffnen?') + '</p></div></div>' +
@@ -141,6 +142,7 @@ function linkChooser(step) {
     dlg.close();
     if (LINK_IN.kind === 'live' && typeof lvOpenPending === 'function') lvOpenPending();
     if (LINK_IN.kind === 'doc' && typeof shOpenPending === 'function') shOpenPending();
+    if (LINK_IN.kind === 'pkg' && typeof pkOpenPending === 'function') pkOpenPending();
   };
   if (!dlg.open) dlg.showModal();
 }

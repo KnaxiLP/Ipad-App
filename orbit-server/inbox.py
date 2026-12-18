@@ -53,6 +53,8 @@ def sniff(data, name):
         return 'image/gif', '.gif'
     if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
         return 'image/webp', '.webp'
+    if data[:2] == b'\x1f\x8b' and n.endswith('.orbit'):
+        return 'application/x-orbit', '.orbit'
     if data[:2] == b'PK' and n.endswith('.goodnotes'):
         return 'application/x-goodnotes', '.goodnotes'
     if data[:2] == b'PK':

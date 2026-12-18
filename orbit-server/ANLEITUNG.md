@@ -287,6 +287,21 @@ Mehrere Leute schreiben gleichzeitig; fremde Striche erscheinen nach etwa einer 
   andere ohne Konto mitschreiben können.
 - Beim Start steht im Log: `Live-Notizen: an`.
 
+## Pakete (pakete.py) – Notizen per Code weitergeben
+
+In der App: Notiz-Menü → „Kopie verschicken“. Entweder als `.orbit`-Datei (geht ohne Server) oder per
+8-stelligem Code (z. B. `ABCD-EFGH`) über diesen Server – einmal, mehrmals (2–100) oder dauerhaft.
+Absicherung wahlweise: keine, 2-stelliger Bestätigungscode (5 Fehlversuche → gesperrt, bis der Absender
+freigibt) oder „Absender bestätigt jede Anfrage“ (beide sehen dieselbe 2-stellige Zahl).
+
+- Ende-zu-Ende: Aus dem Code macht die App Kennung + Schlüssel (PBKDF2). Der Server sieht nur die Kennung
+  und verschlüsselte Bytes – keinen Titel, keinen Inhalt, keine Namen der Absender.
+- Ablage: Ordner `pakete/` (chmod 700), je Paket eine `.json` (Verwaltung) und eine `.bin` (Inhalt).
+- Grenzen: 150 MB je Paket, 6 GB insgesamt, 5 GB müssen frei bleiben, 30 neue Freigaben pro Stunde je IP,
+  60 Code-Abfragen je 10 Minuten je IP (gegen Durchprobieren).
+- Aufräumen: Einmal-Pakete sind nach dem Abholen weg, sonst nach Ablauf (1/7/30 Tage); dauerhafte nach
+  einem Jahr ohne Nutzung.
+
 ## Datei-Eingang (inbox.py) – „In Orbit importieren“ auf dem iPad
 
 Home-Bildschirm-Apps können auf dem iPad nicht im Teilen-Menü erscheinen. Der Umweg: Ein Kurzbefehl
