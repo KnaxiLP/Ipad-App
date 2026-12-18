@@ -198,6 +198,6 @@ function ozApply(target, v) {
     s.removeAllRanges();
     s.addRange(r);
   }
-  editor.ed.focus();
+  if (typeof edFocus === "function") edFocus(); else editor.ed.focus();
   editor.ed.dispatchEvent(new Event('input'));
 }

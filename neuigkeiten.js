@@ -5,6 +5,16 @@
 
 const CHANGELOG = [
   {
+    v: '11.38.1-beta', date: '2026-12-18', title: 'Textfelder: kein Springen, Aufzählung sofort, Lösch-Schutz',
+    fix: [
+      'Textfeld antippen springt nicht mehr nach oben: Die Schreibmarke kommt dorthin, wo du tippst (statt ans Ende), und die Ansicht bleibt stehen – auch die Format-Leiste verschiebt die Seite nicht mehr.',
+      'Aufzählung, Nummerierung, Überschrift und Ausrichtung erscheinen sofort im Textfeld – auf dem iPad wurden sie teils erst nach dem Verlassen angezeigt.',
+    ],
+    neu: [
+      'Lösch-Schutz für große Textfelder (ab 5 Zeilen oder 200 Zeichen): Papierkorb und Auswahl → Löschen fragen nach. Wird der ganze Text gelöscht, fragt Orbit beim Schließen, ob das Feld wirklich weg soll – „Abbrechen“ behält den alten Text.',
+    ],
+  },
+  {
     v: '11.38.0-beta', date: '2026-12-18', title: 'Debug-Log zur Fehlersuche',
     neu: [
       'Einstellungen → „Fehlersuche (Debug-Log)“: zeichnet auf Wunsch sehr genau auf, was in der App passiert – Fehler, Netz-Anfragen, jede Berührung mit Stift und Finger (und ob das Scrollen gesperrt wurde), Handballen-Entscheidungen, Zoom, Scrollen, Striche, Textfelder, Notizen, Live-Abgleich, Cloud, Werkzeugleiste und Ruckler.',

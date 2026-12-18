@@ -1789,7 +1789,8 @@ function focusEditor() {
   if (!editor) return;
   const ed = editor.ed;
   if (document.activeElement === ed) return;
-  ed.focus();
+  edFocus();
+  if (editor.range) return;
   const r = document.createRange();
   r.selectNodeContents(ed);
   r.collapse(false);
@@ -1797,6 +1798,19 @@ function focusEditor() {
   s.removeAllRanges();
   s.addRange(r);
 }
+// Textfeld fokussieren, OHNE dass Safari die Seite dorthin scrollt (die Ansicht sprang sonst beim
+// Antippen eines Felds nach oben), und die zuletzt gesetzte Schreibmarke zurückholen, falls sie beim
+// Antippen der Format-Leiste verloren ging
+function edFocus() {
+  if (!editor) return;
+  const ed = editor.ed;
+  if (document.activeElement !== ed) { try { ed.focus({ preventScroll: true }); } catch { ed.focus(); } }
+  const s = getSelection();
+  if (editor.range && !(s.rangeCount && ed.contains(s.anchorNode))) { try { s.removeAllRanges(); s.addRange(editor.range); } catch {} }
+}
+// Safari zeichnet Absätze im Editor nach einer Änderung (Liste, Überschrift, Ausrichtung) teils erst neu,
+// wenn man das Feld verlässt – eine Änderung am style-Attribut erzwingt die Neuberechnung sofort
+const edRepaint = (b) => { if (b && b.style) b.style.setProperty('--rp', String((parseInt(b.style.getPropertyValue('--rp'), 10) || 0) + 1)); };
 $('#pages').addEventListener('click', (e) => {
   if (editor) {
     if (performance.now() - editor.openedAt < EDITOR_GRACE) focusEditor();
@@ -1966,7 +1980,7 @@ function openEditor(i, k, x, y) {
     const to = document.activeElement;
     const nowhere = !to || to === document.body;
     if (nowhere && performance.now() - editor.openedAt < EDITOR_GRACE) return focusEditor();   // iPad: Fokus kurz nach dem Öffnen verloren
-    if (nowhere && performance.now() - barTouch < 800) return ed.focus();   // Knopf in der Format-Leiste
+    if (nowhere && performance.now() - barTouch < 800) return edFocus();   // Knopf in der Format-Leiste
     commitEditor();
   }, 0));
   ed.addEventListener('keydown', editorKey);
@@ -1978,13 +1992,23 @@ function openEditor(i, k, x, y) {
   });
   handle.addEventListener('pointerdown', widthDown);
   editor.bar = buildTextBar();
-  ed.focus();
-  const r = document.createRange();
-  r.selectNodeContents(ed);
-  r.collapse(false);
+  try { ed.focus({ preventScroll: true }); } catch { ed.focus(); }
+  // Schreibmarke dort, wo getippt wurde (bisher immer ans Ende – bei langen Feldern sprang die Ansicht dorthin)
+  let r = null;
+  if (k >= 0 && x != null && y != null) {
+    try {
+      const sv = pageEls[i].svg.getBoundingClientRect(), U = pageWi(i);
+      const px = sv.left + (x / U) * sv.width, py = sv.top + (y / U) * sv.width;
+      if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(px, py);
+      else if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(px, py); if (cp) { r = document.createRange(); r.setStart(cp.offsetNode, cp.offset); r.collapse(true); } }
+    } catch { r = null; }
+    if (r && !ed.contains(r.startContainer)) r = null;
+  }
+  if (!r) { r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); }
   const s = getSelection();
   s.removeAllRanges();
   s.addRange(r);
+  editor.range = r.cloneRange();
 }
 
 function styleEditor() {
@@ -2039,20 +2063,13 @@ function placeTextBar() {
   let x = clamp((box.l + box.r) / 2 - w / 2, left, Math.max(left, right - w)), y;
   if (box.t - h - gap >= top) y = box.t - h - gap;                       // über dem Feld
   else if (box.b + gap + h <= bottom) y = box.b + gap;                   // darunter
-  else if (box.b - box.t + h + gap <= bottom - top) {
-    // passt nur zusammen: Seite so verschieben, dass über dem Feld Platz ist
-    const need = top + h + gap - box.t;
-    const can = Math.min(need, pagesBox.scrollTop);
-    if (can > 1) { pagesBox.scrollTop -= can; return textUiSoon(); }
-    y = box.b + gap <= bottom - h ? box.b + gap : top;
-  } else {
-    // Feld höher als der Bildschirm: Leiste oben, die Schreibstelle bleibt darunter sichtbar
-    y = top;
+  else {
+    // passt weder darüber noch darunter: an den Bildschirmrand, der weiter von der Schreibmarke weg ist.
+    // Die Seite wird dafür nie verschoben – sonst sprang die Ansicht beim Antippen eines Felds.
+    let cy = (Math.max(box.t, top) + Math.min(box.b, bottom)) / 2;
     const s = getSelection();
-    if (s.rangeCount && ed_contains(s.anchorNode)) {
-      const cr = s.getRangeAt(0).getBoundingClientRect();
-      if (cr.height && cr.top < y + h + gap) { pagesBox.scrollTop -= y + h + gap - cr.top; }
-    }
+    if (s.rangeCount && ed_contains(s.anchorNode)) { const cr = s.getRangeAt(0).getBoundingClientRect(); if (cr.height) cy = cr.top + cr.height / 2; }
+    y = cy - top > bottom - cy ? top : bottom - h;
   }
   bar.style.left = Math.round(x) + 'px';
   bar.style.top = Math.round(clamp(y, top, Math.max(top, bottom - h))) + 'px';
@@ -2083,7 +2100,7 @@ function moveDown(e) {
     f.removeEventListener('pointercancel', up);
     f.classList.remove('moving');
     barTouch = performance.now();
-    if (editor) editor.ed.focus();
+    if (editor) edFocus();
   };
   f.addEventListener('pointermove', move);
   f.addEventListener('pointerup', up);
@@ -2128,6 +2145,7 @@ function editorKey(ev) {
     if (b && b.dataset.list && !b.textContent.trim()) {   // leerer Listenpunkt + Enter = Liste beenden
       ev.preventDefault();
       delete b.dataset.list;
+      edRepaint(b);
       return;
     }
   }
@@ -2193,7 +2211,7 @@ function widthDown(e) {
     h.removeEventListener('pointermove', move);
     h.removeEventListener('pointerup', up);
     h.removeEventListener('pointercancel', up);
-    editor && editor.ed.focus();
+    editor && edFocus();
   };
   h.addEventListener('pointermove', move);
   h.addEventListener('pointerup', up);
@@ -2284,7 +2302,7 @@ function linesPopover(btn) {
     styleEditor();
     updateTextBar();
     render();
-    editor.ed.focus();
+    edFocus();
   });
   setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
 }
@@ -2299,6 +2317,7 @@ function textRuleChanged() {
 
 function textBarAction(act, color) {
   if (act === 'delete') return deleteEditor();
+  edFocus();
   const t = editor.t;
   if (color) document.execCommand('foreColor', false, color);
   else if (act === 'bold' || act === 'italic' || act === 'underline') document.execCommand(act);
@@ -2316,11 +2335,12 @@ function textBarAction(act, color) {
       const on = !blocks.every((b) => b.dataset.list === act);
       blocks.forEach((b) => (on ? (b.dataset.list = act) : delete b.dataset.list));
     }
+    blocks.forEach(edRepaint);
   } else if (act === 'align') {
     const blocks = selectedBlocks();
     const cur = (blocks[0] && blocks[0].style.textAlign) || 'left';
     const next = ALIGNS[(ALIGNS.indexOf(cur) + 1) % 3];
-    blocks.forEach((b) => (b.style.textAlign = next === 'left' ? '' : next));
+    blocks.forEach((b) => { b.style.textAlign = next === 'left' ? '' : next; edRepaint(b); });
   } else if (act === 'bg') {
     t.bg = TEXT_BGS[(TEXT_BGS.indexOf(t.bg || null) + 1) % TEXT_BGS.length] || undefined;
     styleEditor();
@@ -2337,9 +2357,9 @@ function textBarAction(act, color) {
     editor.ed.spellcheck = textSpell;
     // Browser zeigen die Änderung erst nach erneutem Fokussieren
     editor.ed.blur();
-    editor.ed.focus();
+    try { editor.ed.focus({ preventScroll: true }); } catch { editor.ed.focus(); }
   }
-  editor.ed.focus();
+  edFocus();
   updateTextBar();
 }
 
@@ -2368,7 +2388,13 @@ function updateTextBar() {
   try { col = rgbHex(document.queryCommandValue('foreColor')) || t.color; } catch {}
   bar.querySelectorAll('.tb-color').forEach((x) => x.classList.toggle('on', x.dataset.color === col));
 }
-document.addEventListener('selectionchange', () => { if (editor) { updateTextBar(); textUiSoon(); } });
+document.addEventListener('selectionchange', () => {
+  if (!editor) return;
+  const s = getSelection();
+  if (s.rangeCount && editor.ed.contains(s.anchorNode)) editor.range = s.getRangeAt(0).cloneRange();   // Schreibmarke merken
+  updateTextBar();
+  textUiSoon();
+});
 window.addEventListener('resize', () => { if (editor) textUiSoon(); });
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', () => { if (editor) textUiSoon(); });
@@ -2410,6 +2436,13 @@ function commitEditor() {
   }
   const before = editorWithSrc(e, existing ? e.src : null);
   const empty = !text.trim() && !paras.some((p) => p.list);
+  // ganzen Text eines großen Felds weggelöscht → nachfragen, sonst bleibt der alte Text
+  const bigSrc = existing && empty && textBigInfo(e.src);
+  if (bigSrc && !confirm(`Der ganze Text ist weg – das Textfeld (vorher ${bigSrc.n} Zeilen) wirklich löschen?\n\nAbbrechen behält den alten Text.`)) {
+    note.pages[page].strokes = editorWithSrc(e, e.src);
+    drawPage(page);
+    return;
+  }
   note.pages[page].strokes = editorWithSrc(e, empty ? null : item);
   drawPage(page);
   if (existing || !empty) {
@@ -2419,8 +2452,29 @@ function commitEditor() {
 }
 
 // Textfeld löschen (über den Papierkorb in der Format-Leiste)
+// Großes Textfeld (ab 5 Zeilen oder 200 Zeichen): vor dem Löschen nachfragen
+const TEXT_BIG_LINES = 5, TEXT_BIG_CHARS = 200;
+function textBigInfo(t) {
+  try {
+    if (!t || t.tool !== 'text') return null;
+    const n = layoutText(t).lines.length, c = String(t.text || '').length;
+    return n >= TEXT_BIG_LINES || c >= TEXT_BIG_CHARS ? { n, c } : null;
+  } catch { return null; }
+}
+function confirmTextDelete(items) {
+  const big = (items || []).map(textBigInfo).filter(Boolean);
+  if (!big.length) return true;
+  const n = big.reduce((sum, b) => sum + b.n, 0);
+  return confirm(big.length === 1 ? `Textfeld mit ${n} Zeilen wirklich löschen?` : `${big.length} große Textfelder (${n} Zeilen) wirklich löschen?`);
+}
 function deleteEditor() {
   if (!editor) return;
+  if (editor.existing) {
+    const cur = { ...editor.t, paras: editorParas(editor.ed, editor.t) };
+    cur.text = parasText(cur.paras);
+    barTouch = performance.now();
+    if (!confirmTextDelete([cur])) { edFocus(); return; }
+  }
   const e = editor, { page, existing } = e;
   closeEditorUi();
   editor = null;
@@ -4579,6 +4633,7 @@ function changeSelection(fn) {
 
 function deleteSelected() {
   if (!sel) return;
+  if (!confirmTextDelete(sel.items)) return;
   const gone = new Set(sel.items);
   changeSelection((pg) => { pg.strokes = pg.strokes.filter((s) => !gone.has(s)); return null; });
 }
