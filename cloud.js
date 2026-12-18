@@ -156,7 +156,11 @@ async function cloudApiOnce(method, path, body, raw) {
   }
   if (res.ok && method === 'GET' && path.startsWith('/obj/')) {
     // die Antwort kann mitten im Herunterladen abreißen („Failed to fetch“) – dann ist das ein Aussetzer, kein Fehler
-    try { return new Uint8Array(await res.arrayBuffer()); } catch { throw new AccError('Verbindung beim Herunterladen abgebrochen', 0); }
+    const t0 = performance.now(), len = +res.headers.get('Content-Length') || 0;
+    try { return new Uint8Array(await res.arrayBuffer()); } catch {
+      const mb = len ? ` bei ${(len / 1048576).toFixed(1).replace('.', ',')} MB` : '';
+      throw new AccError(`Verbindung beim Herunterladen abgebrochen${mb} nach ${Math.round((performance.now() - t0) / 1000)} s`, 0);
+    }
   }
   let data = {};
   try { data = await res.json(); } catch {}

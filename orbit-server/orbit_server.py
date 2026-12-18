@@ -212,6 +212,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Expose-Headers', 'X-Orbit-Ver, X-Orbit-Member')
             self.send_header('Access-Control-Max-Age', '86400')
 
+    def send_body(self, data):
+        # in Stücken schicken: Das Zeitlimit (timeout = 30) gilt bei sendall für die GANZE Antwort – große Teile
+        # über langsame Verbindungen (Handy) wurden sonst nach 30 s mittendrin abgeschnitten. So gilt es je Stück.
+        mv = memoryview(data)
+        for i in range(0, len(mv), 256 * 1024):
+            self.wfile.write(mv[i:i + 256 * 1024])
+
     def reply(self, status, obj):
         data = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status)
@@ -219,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        self.send_body(data)
 
     def reply_bytes(self, status, data):
         self.send_response(status)
@@ -228,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(data)))
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
-        self.wfile.write(data)
+        self.send_body(data)
 
     def reply_file(self, status, f):
         # große Dateien stückweise schicken, nicht erst komplett in den Speicher laden

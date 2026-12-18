@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.41.2-beta', date: '2026-12-18', title: 'Große Notizen kommen vollständig an',
+    fix: [
+      'Abgleich auf dem Handy brach immer wieder mit „Verbindung abgebrochen“ ab: Der Server schnitt große Teile (z. B. Notizen mit Bildern, PDF-Seiten) nach 30 Sekunden ab, wenn die Verbindung langsamer war. Das behebt das Server-Update – danach kommen auch große Teile vollständig an.',
+      'Kommt ein einzelnes Teil trotzdem nicht an, hält es den Rest nicht mehr auf: Alle anderen Notizen sind sofort da, unter Konto & Cloud steht „1 Teil kommt noch“, und Orbit holt es ein paar Sekunden später nach.',
+      'Debug-Log: Bei einem Abbruch steht jetzt dabei, wie groß das Teil war und nach wie vielen Sekunden es abriss.',
+    ],
+  },
+  {
     v: '11.41.1-beta', date: '2026-12-18', title: 'Abgleich übersteht Funklöcher',
     fix: [
       'Geräte-Abgleich brach mit „Failed to fetch“ ab, wenn beim Herunterladen kurz die Verbindung weg war (z. B. auf dem Handy beim ersten Abgleich mit vielen Notizen). Jetzt versucht Orbit jedes Teil bis zu 3× nochmal.',

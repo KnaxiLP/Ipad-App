@@ -340,7 +340,13 @@ async function syncOnce(why, manual, force, mode) {
   const step = () => { cloudProgressText = `Holt Änderungen … ${done}/${total}`; renderCloudStatus(); };
   const got = new Map();
   if (total) step();
-  await cPool([...pull.map((p) => p.R), ...copies.map((c) => c.R)], 4, async (m) => { if (!got.has(m.o)) got.set(m.o, await syncGet(m.o)); done++; step(); });
+  // Ein Teil, das trotz Wiederholen nicht ankommt, hält den Rest nicht auf: Die Notiz bleibt beim alten Stand und kommt beim
+  // nächsten Abgleich (Basis bleibt alt → wird wieder geholt)
+  let missed = 0;
+  await cPool([...pull.map((p) => p.R), ...copies.map((c) => c.R)], 4, async (m) => {
+    if (!got.has(m.o)) { try { got.set(m.o, await syncGet(m.o)); } catch (err) { missed++; syncLog(`Notiz-Teil nicht geholt (${err.message}) – kommt beim nächsten Mal`); } }
+    done++; step();
+  });
   const blobKeys = new Set(syncCatOn('notes') && cloud.pdf !== 'open' && pull.length + copies.length
     ? await noteDb.tx('readonly', (s) => s.getAllKeys(), 'blobs').catch(() => []) : []);
   const needBlobs = new Map();
@@ -351,7 +357,10 @@ async function syncOnce(why, manual, force, mode) {
   const blobs = [];
   if (needBlobs.size) {
     let bd = 0;
-    await cPool([...needBlobs], 3, async ([ref, o]) => { blobs.push({ id: ref, data: (await syncGet(o)).data }); bd++; cloudProgressText = `Holt PDF-Seiten … ${bd}/${needBlobs.size}`; renderCloudStatus(); });
+    await cPool([...needBlobs], 3, async ([ref, o]) => {
+      try { blobs.push({ id: ref, data: (await syncGet(o)).data }); } catch (err) { missed++; syncLog(`PDF-Seite nicht geholt (${err.message}) – kommt beim Öffnen`); }
+      bd++; cloudProgressText = `Holt PDF-Seiten … ${bd}/${needBlobs.size}`; renderCloudStatus();
+    });
   }
   let studioData = null;
   if (studioPull) {
@@ -400,6 +409,7 @@ async function syncOnce(why, manual, force, mode) {
     }
     for (const c of copies) {
       const n = got.get(c.R.o);
+      if (!n) { if (base.nb[c.R.id]) nb[c.R.id] = base.nb[c.R.id]; continue; }      // nicht angekommen → Konflikt beim nächsten Mal
       const L = local.notes.get(c.R.id);
       if (!n || (L && (L.n.live || n.live || syncSame(L.n, n)))) continue;
       const cp = { ...n, id: syncNid(), title: (n.title || 'Notiz') + ' (Konflikt)', updated: Date.now() };
@@ -536,7 +546,9 @@ async function syncOnce(why, manual, force, mode) {
 
   // ---- neue Basis ----
   const newBase = { snap: snapId, man: needPush ? outMan : man, loc: needPush ? syncSortObj(outLoc) : rloc, nb, lb, sb, oc: base.oc, tc: base.tc };
-  if (deferred.length) syncDirty = true;
+  if (deferred.length || missed) syncDirty = true;
+  if (missed) setTimeout(() => syncTick('fehlende Teile nachholen'), 15000);
+  cloud.missed = missed;
   if (reload) {
     // erst die Änderungen ablegen (werden beim Start vor allem anderen übernommen), dann die Basis
     store.set('syncPending', { set: keyPull, from: from || (head && head.device) || '', at: Date.now() });
@@ -718,7 +730,7 @@ function syncStatusText() {
   if (cloud.held) return '⚠️ Abgleich angehalten – tippen';
   if (cloud.err) return '⚠️ ' + cloud.err;
   if (!cloud.lastAt) return 'Noch nicht abgeglichen';
-  return `✓ Abgeglichen ${cloudAgo(cloud.lastAt)}${cloud.lastFrom ? ' · zuletzt neu von ' + cloud.lastFrom : ''}`;
+  return `✓ Abgeglichen ${cloudAgo(cloud.lastAt)}${cloud.missed ? ` · ${cloud.missed} Teil${cloud.missed > 1 ? 'e' : ''} kommt noch` : ''}${cloud.lastFrom ? ' · zuletzt neu von ' + cloud.lastFrom : ''}`;
 }
 const cloudStatusTextBackup = cloudStatusText;
 cloudStatusText = function () { return cloud && syncOn() && !cloudBusy ? syncStatusText() : cloudStatusTextBackup(); };
