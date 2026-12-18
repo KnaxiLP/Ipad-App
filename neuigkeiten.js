@@ -5,6 +5,14 @@
 
 const CHANGELOG = [
   {
+    v: '11.41.1-beta', date: '2026-12-18', title: 'Abgleich übersteht Funklöcher',
+    fix: [
+      'Geräte-Abgleich brach mit „Failed to fetch“ ab, wenn beim Herunterladen kurz die Verbindung weg war (z. B. auf dem Handy beim ersten Abgleich mit vielen Notizen). Jetzt versucht Orbit jedes Teil bis zu 3× nochmal.',
+      'Bricht ein Abgleich trotzdem ab, läuft er nach ein paar Sekunden von selbst weiter – und lädt dabei nur, was noch fehlt, statt wieder von vorne.',
+      'Geht ein Teil schief, hören die anderen Downloads gleich auf, statt sinnlos weiterzuladen. Statt „Failed to fetch“ steht jetzt „Verbindung abgebrochen“ da.',
+    ],
+  },
+  {
     v: '11.41.0-beta', date: '2026-12-18', title: 'Freigabe per Code',
     neu: [
       'Freigaben (gemeinsam schreiben oder ansehen) gehen jetzt auch per Code statt Link: Im Teilen-Fenster neben „Nur lesen“ und „Mitbearbeiten“ auf „Code“ tippen. Wer den Code eingibt, ist live dabei – wie mit dem Link.',

@@ -129,19 +129,35 @@ async function cUnpack(u8) {
 }
 
 // ---------- Server ----------
+// Kurze Aussetzer (Handy-Netz, Verbindung bricht mitten in der Antwort ab) werden bis zu 3× still wiederholt –
+// aber nur, wo das gefahrlos geht: Lesen, Teile hochladen (gleicher Inhalt = gleiche Kennung) und „was fehlt?“.
+const CLOUD_RETRY = (method, path) => method === 'GET' || path.startsWith('/obj/') || path === '/missing';
 async function cloudApi(method, path, body, raw) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await cloudApiOnce(method, path, body, raw); } catch (err) {
+      const transient = err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504;
+      if (!transient || attempt >= 3 || !CLOUD_RETRY(method, path) || navigator.onLine === false) throw err;
+      if (window.dbgLog) dbgLog('NETZ', `Cloud: ${err.message} – nochmal (${attempt + 1}/3)`);
+      await new Promise((r) => setTimeout(r, 700 * 2 ** attempt));
+    }
+  }
+}
+async function cloudApiOnce(method, path, body, raw) {
   if (!orbitServer) throw new AccError('Kein Server eingetragen', 0);
   let res;
   try {
     res = await fetch(orbitServer.replace(/\/+$/, '') + '/api/cloud' + path, {
-      method,
+      method, cache: 'no-store',
       headers: { Authorization: 'Bearer ' + accToken(), ...(raw ? { 'Content-Type': 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {}) },
       body: raw || (body ? JSON.stringify(body) : undefined)
     });
   } catch {
     throw new AccError(navigator.onLine === false ? 'Kein Internet' : 'Server nicht erreichbar', 0);
   }
-  if (res.ok && method === 'GET' && path.startsWith('/obj/')) return new Uint8Array(await res.arrayBuffer());
+  if (res.ok && method === 'GET' && path.startsWith('/obj/')) {
+    // die Antwort kann mitten im Herunterladen abreißen („Failed to fetch“) – dann ist das ein Aussetzer, kein Fehler
+    try { return new Uint8Array(await res.arrayBuffer()); } catch { throw new AccError('Verbindung beim Herunterladen abgebrochen', 0); }
+  }
   let data = {};
   try { data = await res.json(); } catch {}
   if (res.status === 401 && accToken()) accSignedOut();
@@ -153,9 +169,13 @@ async function cloudApi(method, path, body, raw) {
   }
   return data;
 }
+// mehrere gleichzeitig – geht einer schief, hören die anderen auf (statt sinnlos weiterzuladen)
 async function cPool(list, n, fn) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await fn(list[i++]); }));
+  let i = 0, failed = null;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (i < list.length && !failed) { try { await fn(list[i++]); } catch (err) { failed = failed || err; } }
+  }));
+  if (failed) throw failed;
 }
 const cGet = async (o) => cRead(await cUnpack(await cloudApi('GET', '/obj/' + o)));
 

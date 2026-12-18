@@ -81,7 +81,17 @@ async function syncBaseLoad() {
 
 // ---------- Was hat sich auf diesem Gerät geändert? ----------
 let syncDirty = true, syncTimer = 0, syncLastPush = 0, syncLastRun = 0, syncLastInput = 0, syncBusy = false, syncAgain = false, syncBackoff = 0;
-let syncTouch = store.get('syncTouch', {});      // Schlüssel → wann hier zuletzt geändert (für „spätere Änderung gewinnt“)
+let syncTouch = store.get('syncTouch', {});
+// schon geholte Teile (Inhalt = Kennung, ändern sich nie): bricht ein Abgleich ab, lädt der nächste nur den Rest
+const syncGot = new Map();
+let syncGotBytes = 0;
+async function syncGet(o) {
+  if (syncGot.has(o)) return syncGot.get(o);
+  const v = await cGet(o);
+  const n = v && v.data instanceof Uint8Array ? v.data.length : 2000;
+  if (syncGotBytes + n < 80 * 1024 * 1024) { syncGot.set(o, v); syncGotBytes += n; }
+  return v;
+}      // Schlüssel → wann hier zuletzt geändert (für „spätere Änderung gewinnt“)
 let syncApplying = false, syncTouchT = 0;
 function syncMarkDirty(why) {
   syncDirty = true;
@@ -189,9 +199,13 @@ async function syncRun(why, manual = false, force = false, mode = '') {
     }
     cloud.err = '';
     syncBackoff = 0;
+    syncGot.clear();
+    syncGotBytes = 0;
   } catch (err) {
-    cloud.err = err && err.message ? err.message : 'Fehler';
+    cloud.err = err && err.message ? (/failed to fetch|load failed|networkerror/i.test(err.message) ? 'Verbindung abgebrochen' : err.message) : 'Fehler';
     if (err && err.status === 429) syncBackoff = Date.now() + 5 * 60e3;
+    // Netz-Aussetzer: bald nochmal (nicht erst in 30 s); bereits Geholtes kommt dann aus dem Zwischenspeicher
+    else if (!err || !err.status) setTimeout(() => syncTick('nach Verbindungsabbruch'), 8000);
     syncLog('Fehler: ' + cloud.err);
     if (manual) toast('Abgleich: ' + cloud.err);
   } finally {
@@ -222,8 +236,8 @@ async function syncOnce(why, manual, force, mode) {
   else if (head) {
     cloudProgressText = 'Holt den neuesten Stand …';
     renderCloudStatus();
-    man = await cGet(head.manifest);
-    rloc = man.local ? await cGet(man.local) : {};
+    man = await syncGet(head.manifest);
+    rloc = man.local ? await syncGet(man.local) : {};
   }
   const rIsSync = !!man && man.sync >= 2;     // ältere App-Versionen sichern nur, sie melden keine Löschungen
   const rNotes = new Map(((man && man.notes) || []).map((m) => [m.id, m]));
@@ -326,7 +340,7 @@ async function syncOnce(why, manual, force, mode) {
   const step = () => { cloudProgressText = `Holt Änderungen … ${done}/${total}`; renderCloudStatus(); };
   const got = new Map();
   if (total) step();
-  await cPool([...pull.map((p) => p.R), ...copies.map((c) => c.R)], 4, async (m) => { if (!got.has(m.o)) got.set(m.o, await cGet(m.o)); done++; step(); });
+  await cPool([...pull.map((p) => p.R), ...copies.map((c) => c.R)], 4, async (m) => { if (!got.has(m.o)) got.set(m.o, await syncGet(m.o)); done++; step(); });
   const blobKeys = new Set(syncCatOn('notes') && cloud.pdf !== 'open' && pull.length + copies.length
     ? await noteDb.tx('readonly', (s) => s.getAllKeys(), 'blobs').catch(() => []) : []);
   const needBlobs = new Map();
@@ -337,7 +351,7 @@ async function syncOnce(why, manual, force, mode) {
   const blobs = [];
   if (needBlobs.size) {
     let bd = 0;
-    await cPool([...needBlobs], 3, async ([ref, o]) => { blobs.push({ id: ref, data: (await cGet(o)).data }); bd++; cloudProgressText = `Holt PDF-Seiten … ${bd}/${needBlobs.size}`; renderCloudStatus(); });
+    await cPool([...needBlobs], 3, async ([ref, o]) => { blobs.push({ id: ref, data: (await syncGet(o)).data }); bd++; cloudProgressText = `Holt PDF-Seiten … ${bd}/${needBlobs.size}`; renderCloudStatus(); });
   }
   let studioData = null;
   if (studioPull) {
