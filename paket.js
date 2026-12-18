@@ -453,7 +453,9 @@ async function pkReceive(code) {
       const doc = await pkUnpack(await cOpen(k.key, got.data).catch(() => { throw new Error('Entschlüsseln fehlgeschlagen'); }));
       const ids = await pkImport(doc, info.kind === 'perm' ? { id: k.id, code, ver: got.ver, member: got.member, title: meta.title || '', from: meta.from || '' } : null);
       dlg.close();
-      await pkOpenImported(ids, `„${meta.title || 'Notiz'}“${meta.from ? ' von ' + meta.from : ''} übernommen`);
+      await pkOpenImported(ids, info.kind === 'perm' && !got.member
+        ? `„${meta.title || 'Notiz'}“ übernommen – neue Versionen gibt es für dich keine (zu viele Empfänger)`
+        : `„${meta.title || 'Notiz'}“${meta.from ? ' von ' + meta.from : ''} übernommen`);
     } catch (err) {
       b.disabled = false;
       st(err.message || 'Fehler');

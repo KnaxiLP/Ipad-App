@@ -41,10 +41,12 @@ LIMITS = {
     'total_bytes': 6 * 1024 ** 3,
     'min_free': 5 * 1024 ** 3,
     'creates_per_hour': 30,          # je IP
+    'uploads_per_hour': 60,          # neue Versionen je IP
+    'owner_per_10min': 120,          # „Meine Freigaben“-Abfragen je IP
     'looks_per_10min': 60,           # Code-Abfragen je IP (gegen Durchprobieren)
     'pin_tries': 5,
     'requests_open': 20,
-    'members': 500,
+    'members': 2000,
     'perm_idle_s': 365 * 86400,      # dauerhaft, aber ein Jahr unbenutzt → weg
 }
 
@@ -96,6 +98,8 @@ class Pakete:
         os.replace(tmp, path)
 
     def _drop(self, pid):
+        if not PID.match(pid or ''):           # Zusicherung statt Annahme: nur gültige Kennungen löschen
+            return
         for ext in ('.json', '.bin', '.bin.part'):
             try:
                 os.remove(os.path.join(self.root, pid + ext))
@@ -120,7 +124,7 @@ class Pakete:
         self.hits[key] = t + [now]
 
     def _owner(self, m, owner):
-        if not TOKEN.match(owner or '') or sha(owner) != m.get('owner'):
+        if not TOKEN.match(owner or '') or not secrets.compare_digest(sha(owner), str(m.get('owner') or '')):
             raise PaketError(403, 'Nur wer das Paket geteilt hat, darf das')
 
     def clean(self):
@@ -132,6 +136,18 @@ class Pakete:
         for k in [k for k, v in self.hits.items() if not v or v[-1] < now - 3600]:
             del self.hits[k]
         for f in os.listdir(self.root):
+            if f.endswith(('.bin', '.part')) and not f.endswith('.json'):
+                pid = f.split('.')[0]
+                try:
+                    old = now - os.path.getmtime(os.path.join(self.root, f)) > 3600
+                except OSError:
+                    continue
+                if old and (f.endswith('.part') or not os.path.exists(os.path.join(self.root, pid + '.json'))):
+                    try:
+                        os.remove(os.path.join(self.root, f))       # verwaist (z. B. Absturz mitten im Hochladen)
+                    except OSError:
+                        pass
+                continue
             if not f.endswith('.json'):
                 continue
             pid = f[:-5]
@@ -165,6 +181,8 @@ class Pakete:
         with self.lock:
             self.clean()
         if p == ['owner'] and method == 'POST':
+            with self.lock:
+                self._limit(('owner', ip), LIMITS['owner_per_10min'], 600, 'Zu viele Abfragen – bitte in ein paar Minuten nochmal')
             return 200, self.owner_list(body(64 * 1024))
         if not p:
             raise PaketError(404, 'Nicht gefunden')
@@ -179,7 +197,7 @@ class Pakete:
                 self._drop(pid)
             return 200, {'ok': True}
         if p[1:] == ['data'] and method == 'PUT':
-            return 200, self.upload(pid, owner, raw_len, read_to)
+            return 200, self.upload(pid, owner, raw_len, read_to, ip)
         if p[1:] == ['data'] and method == 'GET':
             return 200, self.download(pid, q('ticket'), q('member'), ip)
         if p[1:] == ['claim'] and method == 'POST':
@@ -225,15 +243,18 @@ class Pakete:
                         'bad': 0, 'downloads': 0, 'requests': [], 'tickets': {}, 'members': [], 'used': now})
         return {'ok': True}
 
-    def upload(self, pid, owner, raw_len, read_to):
+    def _room(self, n, replacing=0):
+        if self._total() - replacing + n > LIMITS['total_bytes'] or shutil.disk_usage(self.root).free - n < LIMITS['min_free']:
+            raise PaketError(507, 'Auf dem Server ist gerade kein Platz')
+
+    def upload(self, pid, owner, raw_len, read_to, ip):
         with self.lock:
             m = self._load(pid)
             self._owner(m, owner)
+            self._limit(('upload', ip), LIMITS['uploads_per_hour'], 3600, 'Zu viele Uploads in kurzer Zeit – bitte später nochmal')
         if raw_len is not None and raw_len > LIMITS['file']:
             raise PaketError(413, 'Zu groß (höchstens 150 MB)')
-        need = raw_len or 0
-        if self._total() + need > LIMITS['total_bytes'] or shutil.disk_usage(self.root).free - need < LIMITS['min_free']:
-            raise PaketError(507, 'Auf dem Server ist gerade kein Platz')
+        self._room(raw_len or 0, m.get('size', 0))
         path = os.path.join(self.root, pid + '.bin')
         tmp = path + '.part'
         try:
@@ -243,6 +264,8 @@ class Pakete:
                 raise PaketError(400, 'Keine Daten angekommen')
             with self.lock:
                 m = self._load(pid)
+                # nochmal nach dem Empfang prüfen – bei stückweiser Übertragung (chunked) war die Größe vorher unbekannt
+                self._room(size, m.get('size', 0))
                 os.replace(tmp, path)
                 m['size'] = size
                 m['ver'] = m.get('ver', 0) + 1
@@ -338,9 +361,9 @@ class Pakete:
                 m['downloads'] = m.get('downloads', 0) + 1
                 if m['left'] is not None:
                     m['left'] -= 1
-                if m['kind'] == 'perm':
+                if m['kind'] == 'perm' and len(m.get('members', [])) < LIMITS['members']:
                     new_member = secrets.token_urlsafe(18)
-                    m['members'] = (m.get('members', []) + [sha(new_member)])[-LIMITS['members']:]
+                    m['members'] = m.get('members', []) + [sha(new_member)]
             m['used'] = time.time()
             path = os.path.join(self.root, pid + '.bin')
             if not os.path.isfile(path):
@@ -364,8 +387,8 @@ class Pakete:
                 try:
                     m = self._load(pid)
                     self._owner(m, o)
-                except PaketError as e:
-                    out[pid] = {'gone': e.msg}
+                except PaketError:
+                    out[pid] = {'gone': 'Nicht mehr da – abgeholt, abgelaufen oder beendet'}   # verrät nicht, ob es die Kennung gibt
                     continue
                 pub = self._public(m)
                 pub.update({'downloads': m.get('downloads', 0), 'members': len(m.get('members', [])),

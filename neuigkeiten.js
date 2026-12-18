@@ -5,8 +5,15 @@
 
 const CHANGELOG = [
   {
+    v: '11.40.1-beta', date: '2026-12-18', title: 'Update-Erklärungen wieder da',
+    fix: [
+      '„Was ist neu“: Bei 11.39 (Geräte-Abgleich) und 11.40 (Kopie verschicken) stand nur die Überschrift – die Erklärungen fehlten. Jetzt sind sie wieder da.',
+      'Kopie verschicken: Der Server prüft den Platz auch bei großen Uploads, bremst zu viele Uploads und räumt abgebrochene Uploads auf.',
+    ],
+  },
+  {
     v: '11.40.0-beta', date: '2026-12-18', title: 'Kopie verschicken: .orbit-Datei und Codes',
-    new: [
+    neu: [
       'Neues Dateiformat .orbit: Notizen mit allen Seiten, PDFs und Bildern in einer Datei – per AirDrop, Mail oder Nachrichten verschicken und in Orbit wieder öffnen (Bibliothek → Neu → Orbit-Datei öffnen, oder über den Kurzbefehl).',
       'Per Code verschicken (Notiz-Menü → Kopie verschicken): einmal, mehrmals oder dauerhaft wie ein Klassen-Code – bei „dauerhaft“ bekommen alle deine Änderungen als neue Version.',
       'Absicherung nach Wahl: keine, ein 2-stelliger Bestätigungscode, den du sagst, oder du bestätigst jede Anfrage selbst (beide sehen dieselbe Zahl).',
@@ -16,7 +23,7 @@ const CHANGELOG = [
   },
   {
     v: '11.39.0-beta', date: '2026-12-18', title: 'Geräte-Abgleich: überall der neueste Stand',
-    new: [
+    neu: [
       'Cloud wird zum Abgleich zwischen all deinen Geräten (iPad, Surface, Handy …): Beim Öffnen und laufend holt Orbit den neuesten Stand, Änderungen gehen kurz danach in die Cloud. Einschalten unter Einstellungen → Konto & Cloud.',
       'Einstellbar je Gerät, was abgeglichen wird: Notizen & PDFs, Noten, Aufgaben, Stundenplan-Einstellungen, Werkzeuge & Handschrift, Aussehen & Widgets, Python und – wenn du willst – das Studio-Projekt mit Videos.',
       'PDF-Seiten „beim Öffnen“ laden: spart Platz und Daten, z. B. auf dem Handy.',
@@ -483,7 +490,7 @@ const clVer = (v) => (typeof niceVersion === 'function' ? niceVersion(v) : v);
 function clEntry(e, open) {
   const li = (arr, cls, label) => (arr && arr.length ? `<div class="cl-sec ${cls}"><span class="cl-tag">${label}</span><ul>${arr.map((t) => `<li>${clEsc(t)}</li>`).join('')}</ul></div>` : '');
   return `<details class="cl-entry"${open ? ' open' : ''}><summary><span class="cl-v">${clEsc(clVer(e.v))}</span><b>${clEsc(e.title)}</b><small>${clDate(e.date)}</small></summary>` +
-    li(e.neu, 'neu', 'Neu') + li(e.fix, 'fix', 'Behoben') + '</details>';
+    li(e.neu || e.new, 'neu', 'Neu') + li(e.fix, 'fix', 'Behoben') + '</details>';   // „new“ versehentlich statt „neu“ → trotzdem zeigen
 }
 
 // Fenster: alle Updates – oder nur die seit dem letzten Mal („Was ist neu“)
