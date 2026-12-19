@@ -215,9 +215,10 @@ class Handler(BaseHTTPRequestHandler):
     def send_body(self, data):
         # in Stücken schicken: Das Zeitlimit (timeout = 30) gilt bei sendall für die GANZE Antwort – große Teile
         # über langsame Verbindungen (Handy) wurden sonst nach 30 s mittendrin abgeschnitten. So gilt es je Stück.
+        # 64 KB je Stück: Abbruch erst unter ~2 kB/s (mit 256 KB wären es ~8,5 kB/s gewesen)
         mv = memoryview(data)
-        for i in range(0, len(mv), 256 * 1024):
-            self.wfile.write(mv[i:i + 256 * 1024])
+        for i in range(0, len(mv), 64 * 1024):
+            self.wfile.write(mv[i:i + 64 * 1024])
 
     def reply(self, status, obj):
         data = json.dumps(obj, ensure_ascii=False).encode()
