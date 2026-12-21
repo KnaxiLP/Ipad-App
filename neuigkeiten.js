@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.42.1-beta', date: '2026-12-21', title: 'Notizen mit Seitenleiste',
+    fix: [
+      '„Meine Notizen“ sieht jetzt aus wie die anderen Bereiche: Die Orbit-Seitenleiste bleibt links (auf dem Handy die Leiste unten) – statt Vollbild mit „‹ Orbit“. Über die Seitenleiste kommst du direkt zu Stundenplan, Noten usw.',
+      'Beim Schreiben in einer Notiz bleibt alles wie bisher: volle Breite ohne Seitenleiste. „Zurück zur Notiz“ oder Esc schließt die Übersicht.',
+    ],
+  },
+  {
     v: '11.42.0-beta', date: '2026-12-21', title: 'Fächer sortieren, Schulaufgaben nach der Stunde vorbei',
     neu: [
       'Noten: Fächer sortieren nach „Eigene“ (wie bisher, zum Ziehen), „Beste“ oder „Schlechteste“ zuerst (nach Schnitt) oder „A–Z“. Fächer ohne Noten stehen dabei am Ende. Die Wahl wird gemerkt und mit deinen Geräten abgeglichen.',

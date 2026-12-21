@@ -1310,6 +1310,10 @@ dialog.library {
   display: none; flex-direction: column; overflow: hidden;
 }
 dialog.library[open] { display: flex; }
+/* neben der Orbit-Seitenleiste statt Vollbild (nicht modal → Seitenleiste bleibt bedienbar) */
+dialog.library { position: fixed; inset: 0 0 var(--lib-bottom, 0px) var(--lib-left, 0px); width: auto; height: auto; z-index: 80; }
+body.lib-open[data-view="notes"] .sidebar { display: flex; }
+@media (min-width: 701px) { body.lib-open dialog.library .lib-head { padding-left: 20px; } }
 .lib-head {
   flex: none; background: var(--card); border-bottom: 1px solid var(--border);
   padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));

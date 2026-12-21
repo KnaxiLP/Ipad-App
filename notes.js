@@ -3418,6 +3418,34 @@ function noteName(n) {
   return n.title || (n.kind === 'kmap' ? (n.kmap && n.kmap.flavor === 'free' ? 'Unbenanntes Schaubild' : 'Unbenannte Konstellation') : n.kind === 'cmp' ? 'Unbenannter Vergleich' : 'Unbenannte Notiz');
 }
 
+// Die Übersicht liegt NEBEN der Orbit-Seitenleiste (bzw. über der unteren Leiste auf dem Handy) – wie die anderen Bereiche,
+// statt als Vollbild mit „‹ Orbit“. Deshalb nicht modal: Die Seitenleiste bleibt bedienbar.
+function libPlace() {
+  const sb = document.querySelector('.sidebar');
+  const shown = sb && getComputedStyle(sb).display !== 'none';
+  const r = shown ? sb.getBoundingClientRect() : null;
+  const phone = matchMedia('(max-width: 700px)').matches;
+  document.body.style.setProperty('--lib-left', r && !phone ? Math.round(r.right) + 'px' : '0px');
+  document.body.style.setProperty('--lib-bottom', r && phone ? Math.max(0, Math.round(innerHeight - r.top)) + 'px' : '0px');
+}
+function libOpenDlg() {
+  const d = $('#notes-dialog');
+  document.body.classList.add('lib-open');
+  libPlace();
+  if (!d.open) d.show();
+}
+$('#notes-dialog').addEventListener('close', () => document.body.classList.remove('lib-open'));
+window.addEventListener('resize', () => { if ($('#notes-dialog').open) libPlace(); });
+// anderer Bereich in der Seitenleiste gewählt → Übersicht zu
+window.addEventListener('viewchange', (e) => { if (e.detail !== 'notes' && $('#notes-dialog').open) $('#notes-dialog').close(); });
+// Esc schließt die Übersicht (wie vorher als Vollbild-Fenster) – aber nur, wenn kein anderes Fenster darüber liegt
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !$('#notes-dialog').open || !libHasNote()) return;
+  if ([...document.querySelectorAll('dialog[open]')].some((d) => d.id !== 'notes-dialog')) return;
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.value) return;
+  $('#notes-dialog').close();
+});
+
 let libLoading = false;
 async function showNotesList() {
   // Übersicht SOFORT öffnen (mit dem letzten Stand) – sonst blitzt erst die Notiz auf,
@@ -3426,7 +3454,7 @@ async function showNotesList() {
     libLoading = !notesCache.length;
     if (folderFilter !== 'all' && !folders.some((f) => f.id === folderFilter)) folderFilter = 'all';
     renderNotesList();
-    $('#notes-dialog').showModal();
+    libOpenDlg();
   }
   let all = [];
   try { all = await noteDb.all(); } catch {}
@@ -3645,7 +3673,7 @@ function renderNotesList() {
   const fname = inFolder ? folderName(folderFilter) : '';
   $('#lib-title').textContent = inFolder ? fname : 'Meine Notizen';
   $('#lib-back').hidden = !inFolder;
-  $('#lib-home').hidden = inFolder;
+  $('#lib-home').hidden = true;      // „‹ Orbit“ braucht es nicht mehr: die Seitenleiste ist daneben
   // ✕ führt zurück zur offenen Notiz – gibt es keine (oder nur eine leere), gibt es auch kein ✕
   $('#lib-close').hidden = !libHasNote();
   $('#lib-folder-btn').hidden = !inFolder;
