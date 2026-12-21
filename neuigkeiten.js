@@ -5,6 +5,16 @@
 
 const CHANGELOG = [
   {
+    v: '11.42.0-beta', date: '2026-12-21', title: 'Fächer sortieren, Schulaufgaben nach der Stunde vorbei',
+    neu: [
+      'Noten: Fächer sortieren nach „Eigene“ (wie bisher, zum Ziehen), „Beste“ oder „Schlechteste“ zuerst (nach Schnitt) oder „A–Z“. Fächer ohne Noten stehen dabei am Ende. Die Wahl wird gemerkt und mit deinen Geräten abgeglichen.',
+    ],
+    fix: [
+      'Schulaufgaben: Eine Prüfung gilt jetzt schon nach ihrer Stunde als vorbei – nicht erst am nächsten Tag. Sie wandert dann unter „Vergangen“, zeigt „vorbei“ und verschwindet aus „Nächste Prüfung“ auf der Startseite. Die Stunde kommt aus dem Stundenplan (bei Doppelstunden zählt das Ende); ohne Stunde dieses Fachs zählt das Ende des Schultags.',
+      '„vor 1 Tagen“ heißt jetzt „gestern“.',
+    ],
+  },
+  {
     v: '11.41.4-beta', date: '2026-12-21', title: 'Echter Tabulator im Textfeld',
     fix: [
       'Tab ist jetzt ein echter Tabulator mit festen Tab-Stopps (wie in Word): Text nach einem Tab steht in jeder Zeile an derselben Stelle – z. B. für Vokabellisten „Hund ⇥ dog“. Gleich im Textfeld, auf der Seite und im PDF.',

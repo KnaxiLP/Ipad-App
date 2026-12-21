@@ -72,8 +72,8 @@ const WIDGETS = {
   examnext: {
     name: 'Nächste Schulaufgabe', desc: 'Die nächste Prüfung mit Countdown', icon: 'exam', sizes: ['s'], go: 'exams', plain: true,
     render(b) {
-      const x = exams.filter((e) => e.date >= wToday()).sort((a, c) => a.date.localeCompare(c.date))[0];
-      b.innerHTML = x ? `<div class="stat">${wEsc(x.su)}</div><div class="muted">${wEsc(x.kind)} ${examCountdown(x.date)}</div>` : '<div class="stat">–</div><div class="muted">keine Prüfung geplant</div>';
+      const x = exams.filter((e) => !examPast(e)).sort((a, c) => a.date.localeCompare(c.date))[0];
+      b.innerHTML = x ? `<div class="stat">${wEsc(x.su)}</div><div class="muted">${wEsc(x.kind)} ${examCountdown(x.date, x)}</div>` : '<div class="stat">–</div><div class="muted">keine Prüfung geplant</div>';
     }
   },
   changes: {
@@ -148,7 +148,7 @@ const WIDGETS = {
   exams: {
     name: 'Prüfungs-Countdown', desc: 'Die nächsten Schulaufgaben, Exen und Tests mit Tagen bis dahin', icon: 'exam', sizes: ['m', 'l'], go: 'exams',
     render(b, size) {
-      const list = exams.filter((x) => x.date >= wToday()).sort((a, c) => a.date.localeCompare(c.date)).slice(0, size === 'l' ? 6 : 3);
+      const list = exams.filter((x) => !examPast(x)).sort((a, c) => a.date.localeCompare(c.date)).slice(0, size === 'l' ? 6 : 3);
       if (!list.length) { b.innerHTML = '<p class="muted w-empty">Keine Prüfungen geplant</p>'; return; }
       b.innerHTML = `<ul class="w-exams${size === 'l' ? ' wide' : ''}">${list.map((x) => {
         const n = examDays(x.date);

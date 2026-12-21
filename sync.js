@@ -26,7 +26,7 @@ const SYNC_CATS = [
 ];
 const SYNC_KEYS = {
   notes: ['noteFolders', 'notesSort', 'notePaper', 'boardPaper', 'noteOrient', 'paperSp', 'snKeys', 'snHidden', 'snAllHidden', 'snLinks2', 'snQuiz', 'snMarkOnly', 'snPdf', 'snColumn2'],
-  grades: ['subjects', 'exams', 'gradeRemind', 'gradeRemindDay'],
+  grades: ['subjects', 'exams', 'gradeRemind', 'gradeRemindDay', 'gradeSort'],
   todos: ['todos', 'todoLists'],
   school: ['untisCfg', 'untisNotify'],
   tools: ['tbLayout', 'hiddenTools', 'penFavs', 'favMax', 'sizeSlots', 'penPalette', 'markerPalette', 'eraserMode', 'eraseMarkerOnly', 'markerStraight', 'ballDefault',

@@ -141,10 +141,47 @@ function subjectRule(sub) {
   return `${sub.saCount} ${sub.saCount === 1 ? 'Schulaufgabe' : 'Schulaufgaben'} · groß : klein = ${x} : ${y}${!sub.ratio || sub.ratio === 'auto' ? ' (automatisch)' : ''}`;
 }
 
+// Reihenfolge der Fächer: eigene (ziehen), beste/schlechteste zuerst (nach Schnitt), Name
+let gradeSort = store.get('gradeSort', 'own');
+const GRADE_SORTS = [['own', 'Eigene'], ['best', 'Beste'], ['worst', 'Schlechteste'], ['name', 'A–Z']];
+function gradeSorted() {
+  if (gradeSort === 'own') return subjects;
+  const avg = new Map(subjects.map((s) => [s.id, subjectAverage(s)]));
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+  return [...subjects].sort((a, b) => {
+    if (gradeSort === 'name') return byName(a, b);
+    const x = avg.get(a.id), y = avg.get(b.id);
+    if (x == null || y == null) return x == null && y == null ? byName(a, b) : x == null ? 1 : -1;   // ohne Noten ans Ende
+    return (gradeSort === 'best' ? x - y : y - x) || byName(a, b);
+  });
+}
+function renderGradeSort() {
+  let bar = $('#grade-sort');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'grade-sort';
+    bar.className = 'segmented grade-sort';
+    bar.setAttribute('role', 'tablist');
+    bar.setAttribute('aria-label', 'Fächer sortieren');
+    $('#subject-list').before(bar);
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-gsort]');
+      if (!b) return;
+      gradeSort = b.dataset.gsort;
+      store.set('gradeSort', gradeSort);
+      renderGrades();
+    });
+  }
+  bar.hidden = subjects.length < 2;
+  bar.innerHTML = GRADE_SORTS.map(([v, t]) => `<button type="button" data-gsort="${v}" class="${v === gradeSort ? 'active' : ''}" aria-selected="${v === gradeSort}">${t}</button>`).join('');
+}
+
 function renderGrades() {
   const list = $('#subject-list');
   list.innerHTML = '';
-  subjects.forEach((sub) => {
+  renderGradeSort();
+  list.classList.toggle('sorted', gradeSort !== 'own');
+  gradeSorted().forEach((sub) => {
     const avg = subjectAverage(sub), z = zeugnisNote(avg);
     const card = document.createElement('div');
     card.className = 'card subject-card';
@@ -197,6 +234,7 @@ function renderGrades() {
 
 // ---------- Fächer verschieben (am Griff ziehen) ----------
 $('#subject-list').addEventListener('pointerdown', (e) => {
+  if (gradeSort !== 'own') return;          // nur in der eigenen Reihenfolge verschieben
   const grip = e.target.closest('.subject-grip');
   if (!grip) return;
   e.preventDefault();

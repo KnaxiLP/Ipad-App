@@ -14,7 +14,21 @@ function saveExams() {
 }
 const examShort = (kind) => (EXAM_KINDS.find(([k]) => k === kind) || [, '!'])[1];
 const examDays = (iso) => Math.round((new Date(iso + 'T00:00') - new Date(new Date().toDateString())) / 864e5);
-const examCountdown = (iso) => { const n = examDays(iso); return n === 0 ? 'heute' : n === 1 ? 'morgen' : n < 0 ? `vor ${-n} Tagen` : `in ${n} Tagen`; };
+const examCountdown = (iso, x) => { const n = examDays(iso); return n === 0 ? (x && examPast(x) ? 'vorbei' : 'heute') : n === 1 ? 'morgen' : n === -1 ? 'gestern' : n < 0 ? `vor ${-n} Tagen` : `in ${n} Tagen`; };
+// Wann ist die Prüfung vorbei? Am Ende ihrer Stunde laut Stundenplan (bei Doppelstunden die letzte).
+// Ohne Stunde dieses Fachs an dem Tag: nach der letzten Stunde des Tages, ohne Stundenplan: am Tagesende.
+const examEndHm = (x) => {
+  const lessons = typeof untisAllLessons === 'function' ? untisAllLessons().filter((l) => l.date === x.date && l.code !== 'cancelled') : [];
+  const su = String(x.su || '').toLowerCase();
+  const mine = lessons.filter((l) => String(l.su || '').toLowerCase() === su || (l.suLong && String(l.suLong).toLowerCase() === su));
+  const pick = mine.length ? mine : lessons;
+  return pick.length ? pick.map((l) => l.end).sort().pop() : '24:00';
+};
+const examNowHm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function examPast(x) {
+  const today = untisIso(new Date());
+  return x.date < today || (x.date === today && examNowHm() >= examEndHm(x));
+}
 // Prüfung an diesem Tag in diesem Fach (für den Stundenplan)
 const examOn = (su, iso) => exams.find((x) => x.su === su && x.date === iso);
 
@@ -55,8 +69,8 @@ function renderExams() {
   f.hidden = examView === 'cal' && !examFormOpen;
   if (examView === 'cal') return renderExamCal(box);
   const today = untisIso(new Date());
-  const up = exams.filter((x) => x.date >= today).sort((a, b) => a.date.localeCompare(b.date));
-  const past = exams.filter((x) => x.date < today).sort((a, b) => b.date.localeCompare(a.date));
+  const up = exams.filter((x) => !examPast(x)).sort((a, b) => a.date.localeCompare(b.date));
+  const past = exams.filter((x) => examPast(x)).sort((a, b) => b.date.localeCompare(a.date));
   box.innerHTML = '';
   if (!up.length) box.innerHTML = '<div class="card hw-empty muted">Keine anstehenden Prüfungen. Trag oben eine ein.</div>';
   let month = '';
@@ -98,7 +112,7 @@ function examItem(x) {
   const d = new Date(x.date + 'T00:00');
   li.innerHTML = `<div class="ex-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('de-DE', { weekday: 'short' })}</span></div>` +
     '<div class="hw-main"><div class="hw-text"><b class="ex-su"></b> <span class="ex-kind"></span></div><div class="ex-topics"></div><div class="hw-meta"></div></div>' +
-    `<div class="ex-count">${examCountdown(x.date)}</div>`;
+    `<div class="ex-count">${examCountdown(x.date, x)}</div>`;
   li.querySelector('.ex-su').textContent = x.suLong || x.su;
   li.querySelector('.ex-kind').textContent = !x.title ? x.kind : x.title.toLowerCase().includes(x.kind.toLowerCase()) ? x.title : `${x.kind} · ${x.title}`;
   li.querySelector('.ex-topics').textContent = x.topics || '';
@@ -275,11 +289,11 @@ function examsChanged() {
 function renderExamsHome() {
   const el = $('#stat-exam');
   if (!el) return;
-  const next = exams.filter((x) => x.date >= untisIso(new Date())).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const next = exams.filter((x) => !examPast(x)).sort((a, b) => a.date.localeCompare(b.date))[0];
   el.closest('.card').hidden = !next;
   if (!next) return;
   el.textContent = next.su;
-  $('#stat-exam-sub').textContent = `${next.kind} ${examCountdown(next.date)}`;
+  $('#stat-exam-sub').textContent = `${next.kind} ${examCountdown(next.date, next)}`;
 }
 
 window.addEventListener('viewchange', (e) => {
