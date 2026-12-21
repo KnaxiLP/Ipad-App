@@ -2138,8 +2138,40 @@ function selectedBlocks() {
   return out.length ? out : first ? [first] : [];
 }
 
+const TEXT_TAB = '    ';      // Tab = 4 Leerzeichen (sieht im Editor, auf der Seite und im PDF gleich aus)
 function editorKey(ev) {
   if (ev.key === 'Escape') return cancelEditor();
+  // Tab schreibt einen Einzug, statt das Textfeld zu verlassen; Umschalt+Tab nimmt ihn wieder weg
+  if (ev.key === 'Tab' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    ev.preventDefault();
+    if (!ev.shiftKey) { document.execCommand('insertText', false, TEXT_TAB); return; }
+    // Umschalt+Tab: Zeile ausrücken – bis zu 4 Leerzeichen am Anfang der Zeile weg, egal wo der Cursor steht
+    const sel = getSelection();
+    const [blk] = selectedBlocks();
+    if (!sel.rangeCount || !blk) return;
+    const tw = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
+    const first = tw.nextNode();
+    if (!first) return;
+    let n = 0;
+    while (n < TEXT_TAB.length && n < first.data.length && /[ \u00a0]/.test(first.data[n])) n++;
+    if (!n) return;
+    const r = sel.getRangeAt(0), sc = r.startContainer, so = r.startOffset;
+    const cut = document.createRange();
+    cut.setStart(first, 0);
+    cut.setEnd(first, n);
+    sel.removeAllRanges();
+    sel.addRange(cut);
+    document.execCommand('delete');          // über execCommand, damit Rückgängig (⌘Z) es kennt
+    try {                                     // Cursor wieder dahin, wo er war (n Zeichen weiter vorn)
+      const back = document.createRange();
+      const pos = sc === first ? Math.max(0, so - n) : so;
+      back.setStart(sc.isConnected ? sc : first, Math.min(pos, (sc.isConnected ? sc : first).length || 0));
+      back.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(back);
+    } catch {}
+    return;
+  }
   if (ev.key === 'Enter' && !ev.shiftKey) {
     const [b] = selectedBlocks();
     if (b && b.dataset.list && !b.textContent.trim()) {   // leerer Listenpunkt + Enter = Liste beenden

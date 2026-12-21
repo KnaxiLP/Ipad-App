@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.41.3-beta', date: '2026-12-21', title: 'Tab rückt im Textfeld ein',
+    fix: [
+      'Tab im Textfeld schloss bisher das Textfeld (die Tastatur sprang zum nächsten Element). Jetzt schreibt Tab einen Einzug (4 Leerzeichen) – auf der Seite und im PDF genauso wie beim Tippen.',
+      'Umschalt+Tab rückt die Zeile wieder aus, egal wo der Cursor in der Zeile steht. Beides lässt sich mit ⌘Z rückgängig machen.',
+    ],
+  },
+  {
     v: '11.41.2-beta', date: '2026-12-18', title: 'Große Notizen kommen vollständig an',
     fix: [
       'Abgleich auf dem Handy brach immer wieder mit „Verbindung abgebrochen“ ab: Der Server schnitt große Teile (z. B. Notizen mit Bildern, PDF-Seiten) nach 30 Sekunden ab, wenn die Verbindung langsamer war. Das behebt das Server-Update – danach kommen auch große Teile vollständig an.',
