@@ -593,6 +593,7 @@ function textTopOn(t, L = textLines(t)) {
 }
 const textTop = (t) => layoutText(t).top;
 
+const TEXT_TAB_EM = 3;        // Tab-Stopps alle 3 Schriftgrößen (im Editor: CSS tab-size: 3em) – ähnlich wie Word
 const fontOf = (st, fs) => `${st.i ? 'italic ' : ''}${st.b ? 'bold ' : ''}${fs}px ${TEXT_FONT}`;
 function measure(text, font) {
   measureCtx.font = font;
@@ -616,13 +617,20 @@ function layoutText(t) {
     const tokens = [];
     for (const sp of p.spans) {
       const st = { b: sp.b || p.h, i: sp.i, u: sp.u, c: sp.c || t.color, o: ozOf(sp) };
-      for (const word of sp.t.split(/(\s+)/)) if (word) tokens.push({ text: word, st, space: /^\s+$/.test(word) });
+      for (const word of sp.t.split(/(\t|[^\S\t]+)/)) if (word) tokens.push({ text: word, st, space: /^\s+$/.test(word), tab: word === '\t' });
     }
     const rows = [[]];
     let width = 0;
     for (const tok of tokens) {
       const font = fontOf(tok.st, fs);
       let w = measure(tok.text, font);
+      if (tok.tab) {
+        // nächster Tab-Stopp ab Zeilenanfang (wie im Editor: CSS tab-size); ist er näher als ein halbes Leerzeichen, der übernächste
+        const T = TEXT_TAB_EM * t.size;
+        let next = (Math.floor(width / T) + 1) * T;
+        if (next - width < measure(' ', font) / 2) next += T;
+        w = Math.max(0, Math.min(next, avail) - width);
+      }
       if (!tok.space && width + w > avail && rows[rows.length - 1].length) {
         // trailing spaces der Zeile vorher zählen nicht
         rows.push([]);
@@ -655,8 +663,11 @@ function layoutText(t) {
         const pw = measure(prefix, fontOf({ b: p.h }, fs));
         runs.push({ text: prefix, x: t.x + indent - pw - fs * 0.35, w: pw, fs, b: p.h, c: t.color, prefix: true });
       }
+      let afterTab = false;
       for (const r of row) {
-        const last = runs[runs.length - 1];
+        if (r.tab) { x += r.w; afterTab = true; continue; }       // Tab: kein Text, nur Abstand – danach neuer Abschnitt
+        const last = afterTab ? null : runs[runs.length - 1];
+        afterTab = false;
         if (last && !last.prefix && !last.o && !r.st.o && last.b === r.st.b && last.i === r.st.i && last.u === r.st.u && last.c === r.st.c && last.fs === fs) {
           last.text += r.text;
           last.w += r.w;
@@ -2128,6 +2139,34 @@ function blockOf(node) {
   return div;
 }
 
+// Umschalt+Tab: Tab direkt vor dem Cursor weg – sonst den am Zeilenanfang (bzw. bis zu 4 Leerzeichen, alter Einzug).
+// Über Selection.modify, damit es auch in der ersten Zeile (ohne eigenen Absatz-Block) und bei Safaris Tab-Spans geht.
+function edUntab() {
+  const sel = getSelection();
+  if (!sel.rangeCount || !editor || !editor.ed.contains(sel.anchorNode) || !sel.modify) return;
+  if (!sel.isCollapsed) sel.collapseToStart();
+  const mark = sel.getRangeAt(0).cloneRange();
+  const back = () => { sel.removeAllRanges(); sel.addRange(mark.cloneRange()); };
+  sel.modify('extend', 'backward', 'character');
+  if (sel.toString() === '\t') { document.execCommand('delete'); return; }
+  back();
+  // wie weit steht der Cursor vom Zeilenanfang?
+  sel.modify('extend', 'backward', 'lineboundary');
+  const k = sel.toString().length;
+  sel.collapseToStart();
+  sel.modify('extend', 'forward', 'character');
+  let m = 0;
+  if (sel.toString() === '\t') m = 1;
+  else {
+    while (m < 4 && /^[ \u00a0]+$/.test(sel.toString()) && sel.toString().length === m + 1) { m++; if (m < 4) sel.modify('extend', 'forward', 'character'); }
+    if (m && !/^[ \u00a0]+$/.test(sel.toString())) sel.modify('extend', 'backward', 'character');
+  }
+  if (!m) { back(); return; }
+  document.execCommand('delete');
+  // Cursor an dieselbe Stelle im Text (m Zeichen weiter vorn)
+  sel.collapseToStart();
+  for (let i = 0; i < Math.max(0, k - m); i++) sel.modify('move', 'forward', 'character');
+}
 function selectedBlocks() {
   const s = getSelection();
   if (!s.rangeCount || !editor.ed.contains(s.anchorNode)) return [];
@@ -2138,38 +2177,13 @@ function selectedBlocks() {
   return out.length ? out : first ? [first] : [];
 }
 
-const TEXT_TAB = '    ';      // Tab = 4 Leerzeichen (sieht im Editor, auf der Seite und im PDF gleich aus)
 function editorKey(ev) {
   if (ev.key === 'Escape') return cancelEditor();
-  // Tab schreibt einen Einzug, statt das Textfeld zu verlassen; Umschalt+Tab nimmt ihn wieder weg
+  // Tab schreibt einen echten Tabulator (feste Tab-Stopps), statt das Textfeld zu verlassen; Umschalt+Tab nimmt ihn weg
   if (ev.key === 'Tab' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
     ev.preventDefault();
-    if (!ev.shiftKey) { document.execCommand('insertText', false, TEXT_TAB); return; }
-    // Umschalt+Tab: Zeile ausrücken – bis zu 4 Leerzeichen am Anfang der Zeile weg, egal wo der Cursor steht
-    const sel = getSelection();
-    const [blk] = selectedBlocks();
-    if (!sel.rangeCount || !blk) return;
-    const tw = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
-    const first = tw.nextNode();
-    if (!first) return;
-    let n = 0;
-    while (n < TEXT_TAB.length && n < first.data.length && /[ \u00a0]/.test(first.data[n])) n++;
-    if (!n) return;
-    const r = sel.getRangeAt(0), sc = r.startContainer, so = r.startOffset;
-    const cut = document.createRange();
-    cut.setStart(first, 0);
-    cut.setEnd(first, n);
-    sel.removeAllRanges();
-    sel.addRange(cut);
-    document.execCommand('delete');          // über execCommand, damit Rückgängig (⌘Z) es kennt
-    try {                                     // Cursor wieder dahin, wo er war (n Zeichen weiter vorn)
-      const back = document.createRange();
-      const pos = sc === first ? Math.max(0, so - n) : so;
-      back.setStart(sc.isConnected ? sc : first, Math.min(pos, (sc.isConnected ? sc : first).length || 0));
-      back.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(back);
-    } catch {}
+    if (!ev.shiftKey) document.execCommand('insertText', false, '\t');
+    else edUntab();
     return;
   }
   if (ev.key === 'Enter' && !ev.shiftKey) {

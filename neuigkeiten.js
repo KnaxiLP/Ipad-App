@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.41.4-beta', date: '2026-12-21', title: 'Echter Tabulator im Textfeld',
+    fix: [
+      'Tab ist jetzt ein echter Tabulator mit festen Tab-Stopps (wie in Word): Text nach einem Tab steht in jeder Zeile an derselben Stelle – z. B. für Vokabellisten „Hund ⇥ dog“. Gleich im Textfeld, auf der Seite und im PDF.',
+      'Umschalt+Tab nimmt den Tab vor dem Cursor weg, sonst den am Zeilenanfang – jetzt auch in der ersten Zeile und mitten im Wort (ging vorher auf dem iPad nicht).',
+    ],
+  },
+  {
     v: '11.41.3-beta', date: '2026-12-21', title: 'Tab rückt im Textfeld ein',
     fix: [
       'Tab im Textfeld schloss bisher das Textfeld (die Tastatur sprang zum nächsten Element). Jetzt schreibt Tab einen Einzug (4 Leerzeichen) – auf der Seite und im PDF genauso wie beim Tippen.',

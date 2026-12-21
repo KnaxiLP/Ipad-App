@@ -447,7 +447,7 @@ body[data-note-tool="coord"] .pages .page-live { cursor: crosshair; }
 .text-editor {
   position: absolute; z-index: 3; margin: 0; padding: 0; border: 0; overflow: hidden; min-height: 1.3em;
   outline: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent);
-  outline-offset: 8px; white-space: pre-wrap; word-break: break-word; cursor: text;
+  outline-offset: 8px; white-space: pre-wrap; word-break: break-word; cursor: text; tab-size: 3em; -moz-tab-size: 3em;
   -webkit-user-select: text; user-select: text; touch-action: manipulation;
 }
 .text-editor > div { min-height: 1.3em; }
