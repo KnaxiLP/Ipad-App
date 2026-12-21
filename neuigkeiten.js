@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.42.3-beta', date: '2026-12-21', title: 'Eigene Größe für markierten Text',
+    fix: [
+      'Schriftgröße für einzelne Textstellen: Text markieren, dann die Zahl zwischen A− und A+ antippen (oder A−/A+) – die Größe gilt nur für die Markierung, auch über mehrere Zeilen. Ist nichts markiert, gilt sie wie bisher fürs ganze Textfeld.',
+      'Zeilen mit größerem Text werden so hoch wie nötig – auf liniertem Papier über ganze Linien, sodass die Schrift weiter genau auf den Linien steht. Gleich im Textfeld, auf der Seite, als Bild und im PDF.',
+    ],
+  },
+  {
     v: '11.42.2-beta', date: '2026-12-21', title: 'Schriftgröße frei eintippen',
     fix: [
       'Textfeld: Die Zahl zwischen A− und A+ antippen – dann lässt sich jede Schriftgröße von 1 bis 200 eintippen, auch Zwischenwerte wie 21 oder 16,5 (mit − und + in 1er-Schritten). A− und A+ springen weiter in den festen Stufen.',

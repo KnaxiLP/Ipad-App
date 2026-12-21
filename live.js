@@ -64,7 +64,10 @@ function lvSafe(o) {
       const sp = s.paras[i] && s.paras[i].spans;
       if (p && Array.isArray(p.spans) && Array.isArray(sp)) p.spans.forEach((x, j) => { if (x && typeof x.t === 'string' && sp[j]) sp[j].t = x.t; });
     });
-    if (Array.isArray(s.paras)) s.paras.forEach((p) => (p.spans || []).forEach((sp) => { if (sp.c != null && !/^#[0-9a-fA-F]{3,8}$/.test(sp.c)) delete sp.c; }));
+    if (Array.isArray(s.paras)) s.paras.forEach((p) => (p.spans || []).forEach((sp) => {
+      if (sp.c != null && !/^#[0-9a-fA-F]{3,8}$/.test(sp.c)) delete sp.c;
+      if (sp.s != null && !(typeof sp.s === 'number' && sp.s >= 1 && sp.s <= 200)) delete sp.s;    // eigene Größe eines Abschnitts
+    }));
     if (s.color != null && !/^#[0-9a-fA-F]{3,8}$/.test(s.color)) s.color = '#1c1c1e';
     if (s.bg != null && !/^#[0-9a-fA-F]{3,8}$/.test(s.bg)) delete s.bg;
   }

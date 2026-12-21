@@ -547,6 +547,8 @@ const TEXT_PAD = 6;                            // Innenabstand bei Hintergrund/R
 // Absätze eines Textfelds. Neu: t.paras = [{ align, list: 'bullet'|'number', h, spans: [{ t, b, i, u, c, o }] }].
 // o = Oxidationszahl, steht klein über dem Text des Abschnitts (Chemie-Modus).
 const OZ_OK = /^(?:[+\-−±]?(?:\d{1,2}|[IVX]{1,4})|0)$/;
+// eigene Schriftgröße eines Abschnitts (sp.s, in Seiten-Einheiten wie t.size) – nur gültige Zahlen
+const spanFs = (sp) => (sp && typeof sp.s === 'number' && sp.s >= 1 && sp.s <= 200 ? sp.s : 0);
 const ozOf = (sp) => (sp && typeof sp.o === 'string' && OZ_OK.test(sp.o) ? sp.o : undefined);
 const OZ_K = 0.55;                              // Schriftgröße der Oxidationszahl (Anteil)
 // Alte Textfelder haben nur t.text – daraus wird ein einfacher Absatz je Zeile.
@@ -616,13 +618,13 @@ function layoutText(t) {
     // Wörter (mit Stil) sammeln
     const tokens = [];
     for (const sp of p.spans) {
-      const st = { b: sp.b || p.h, i: sp.i, u: sp.u, c: sp.c || t.color, o: ozOf(sp) };
+      const st = { b: sp.b || p.h, i: sp.i, u: sp.u, c: sp.c || t.color, o: ozOf(sp), fs: spanFs(sp) || fs };
       for (const word of sp.t.split(/(\t|[^\S\t]+)/)) if (word) tokens.push({ text: word, st, space: /^\s+$/.test(word), tab: word === '\t' });
     }
     const rows = [[]];
     let width = 0;
     for (const tok of tokens) {
-      const font = fontOf(tok.st, fs);
+      const font = fontOf(tok.st, tok.st.fs);
       let w = measure(tok.text, font);
       if (tok.tab) {
         // nächster Tab-Stopp ab Zeilenanfang (wie im Editor: CSS tab-size); ist er näher als ein halbes Leerzeichen, der übernächste
@@ -656,8 +658,16 @@ function layoutText(t) {
       while (row.length && row[row.length - 1].space) row.pop();
       const rowW = row.reduce((sum, r) => sum + r.w, 0);
       let x = t.x + indent + (p.align === 'center' ? (avail - rowW) / 2 : p.align === 'right' ? avail - rowW : 0);
-      const oz = !R && row.some((r) => r.st.o) ? fs * 0.5 : 0;   // Platz für Oxidationszahlen darüber (auf Linien: passt in den Abstand)
-      const base = R ? y + (p.h ? R.h.base + R.hShift : R.n.base) : y + oz + fs;
+      // größter Text der Zeile (eigene Größen für Abschnitte): die Zeile wird so hoch wie nötig – nie kleiner als normal
+      const maxFs = row.reduce((m, r) => Math.max(m, r.st.fs), fs);
+      const oz = !R && row.some((r) => r.st.o) ? maxFs * 0.5 : 0;   // Platz für Oxidationszahlen darüber (auf Linien: passt in den Abstand)
+      let extra = 0, rowLh = lh;
+      if (maxFs > fs + 0.01) {
+        if (R) { const need = Math.max(R.k || 1, Math.ceil((maxFs * 1.12) / R.s - 0.001)) * R.s; extra = Math.max(0, need - lh); rowLh = lh + extra; }
+        else rowLh = maxFs * textLh(t);
+      }
+      // auf Linien: Grundlinie in der untersten Linie der (höheren) Zeile; frei: wie gewohnt unter dem größten Text
+      const base = R ? y + extra + (p.h ? R.h.base + R.hShift : R.n.base) : y + oz + maxFs;
       const runs = [];
       if (ri === 0 && prefix) {
         const pw = measure(prefix, fontOf({ b: p.h }, fs));
@@ -668,16 +678,16 @@ function layoutText(t) {
         if (r.tab) { x += r.w; afterTab = true; continue; }       // Tab: kein Text, nur Abstand – danach neuer Abschnitt
         const last = afterTab ? null : runs[runs.length - 1];
         afterTab = false;
-        if (last && !last.prefix && !last.o && !r.st.o && last.b === r.st.b && last.i === r.st.i && last.u === r.st.u && last.c === r.st.c && last.fs === fs) {
+        if (last && !last.prefix && !last.o && !r.st.o && last.b === r.st.b && last.i === r.st.i && last.u === r.st.u && last.c === r.st.c && last.fs === r.st.fs) {
           last.text += r.text;
           last.w += r.w;
         } else {
-          runs.push({ text: r.text, x, w: r.w, fs, b: r.st.b, i: r.st.i, u: r.st.u, c: r.st.c, ...(r.st.o ? { o: r.st.o } : {}) });
+          runs.push({ text: r.text, x, w: r.w, fs: r.st.fs, b: r.st.b, i: r.st.i, u: r.st.u, c: r.st.c, ...(r.st.o ? { o: r.st.o } : {}) });
         }
         x += r.w;
       }
       lines.push({ y: base, runs });
-      y += lh + oz;
+      y += rowLh + oz;
     });
   }
   L = { lines, top, h: R ? Math.max(R.n.lh, y - top) : Math.max(t.size * textLh(t), y - t.y) };
@@ -1877,6 +1887,7 @@ function parasToHtml(t) {
       if (sp.i) h = `<i>${h}</i>`;
       if (sp.u) h = `<u>${h}</u>`;
       if (sp.c && sp.c !== t.color) h = `<font color="${sp.c}">${h}</font>`;
+      if (spanFs(sp)) h = `<span data-fs="${spanFs(sp)}" style="font-size:calc(var(--tk) * ${spanFs(sp)})">${h}</span>`;
       if (ozOf(sp)) h = `<span class="oz" data-oz="${escXml(sp.o)}">${h}</span>\u200b`;   // danach außerhalb weiterschreiben
       return h;
     }).join('');
@@ -1909,6 +1920,8 @@ function editorParas(root, t) {
       if (e.nodeName === 'U' || /underline/.test(e.style.textDecoration + ' ' + e.style.textDecorationLine)) { u = true; break; }
     }
     const sp = { t: text };
+    const fsEl = el.closest('[data-fs]');
+    if (fsEl && root.contains(fsEl)) { const v = Number(fsEl.dataset.fs); if (v >= 1 && v <= 200) sp.s = v; }
     const ozEl = el.closest('.oz');
     if (ozEl && root.contains(ozEl) && OZ_OK.test(ozEl.dataset.oz || '')) sp.o = ozEl.dataset.oz;
     if (!cur.h && (parseInt(cs.fontWeight, 10) >= 600 || cs.fontWeight === 'bold')) sp.b = true;
@@ -1917,7 +1930,7 @@ function editorParas(root, t) {
     const c = rgbHex(cs.color);
     if (c !== t.color) sp.c = c;
     const last = cur.spans[cur.spans.length - 1];
-    if (last && !!last.b === !!sp.b && !!last.i === !!sp.i && !!last.u === !!sp.u && last.c === sp.c && last.o === sp.o && !sp.o) last.t += text;
+    if (last && !!last.b === !!sp.b && !!last.i === !!sp.i && !!last.u === !!sp.u && last.c === sp.c && last.o === sp.o && last.s === sp.s && !sp.o) last.t += text;
     else cur.spans.push(sp);
   };
   const walk = (node, blk) => {
@@ -2029,6 +2042,7 @@ function styleEditor() {
   const R = textLines(t), top = R ? textTopOn(t, R) : t.y;
   ed.classList.toggle('ln', !!R);
   if (R) { ed.style.setProperty('--ln-h', R.h.lh * px + 'px'); ed.style.setProperty('--ln-hs', R.hShift * px + 'px'); }
+  ed.style.setProperty('--tk', px + 'px');         // eigene Größen einzelner Abschnitte: calc(var(--tk) * Größe)
   Object.assign(ed.style, {
     left: (t.x / PW) * 100 + '%',
     top: (top / pageHi(editor.page)) * 100 + '%',
@@ -2303,6 +2317,57 @@ function buildTextBar() {
   return bar;
 }
 
+// ---- Größe einzelner Abschnitte: markierter Text bekommt <span data-fs="Größe"> ----
+// markierter Text im Textfeld (oder null)
+function edSelRange() {
+  const s = getSelection();
+  if (!editor || !s.rangeCount || s.isCollapsed || !editor.ed.contains(s.anchorNode) || !editor.ed.contains(s.focusNode)) return null;
+  const r = s.getRangeAt(0);
+  return r.toString().length ? r.cloneRange() : null;
+}
+// Größe am Anfang der Markierung (eigene Größe des Abschnitts, sonst die des Textfelds)
+function edSizeAt(r) {
+  let n = r.startContainer;
+  if (n.nodeType !== 3) n = n.childNodes[r.startOffset] || n;
+  const el = n.nodeType === 3 ? n.parentElement : n;
+  const f = el && el.closest && el.closest('[data-fs]');
+  const v = f && editor.ed.contains(f) ? Number(f.dataset.fs) : 0;
+  return v >= 1 ? v : editor.t.size;
+}
+function edSelect(r) {
+  if (!r) return;
+  const s = getSelection();
+  try { s.removeAllRanges(); s.addRange(r); editor.range = r.cloneRange(); } catch {}
+}
+// den Text im Bereich (auch über mehrere Absätze) in eine eigene Größe setzen – ohne Fokus, reine DOM-Arbeit
+function edWrapSize(range, v) {
+  const sc = range.startContainer, so = range.startOffset, ec = range.endContainer, eo = range.endOffset;
+  const nodes = [];
+  const w = document.createTreeWalker(editor.ed, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) if (n.data.length && range.intersectsNode(n)) nodes.push(n);
+  let first = null, last = null;
+  for (let n of nodes) {
+    const s0 = n === sc ? so : 0, e0 = n === ec ? eo : n.data.length;
+    if (s0 >= e0) continue;
+    if (e0 < n.data.length) n.splitText(e0);
+    if (s0 > 0) n = n.splitText(s0);
+    const host = n.parentElement && n.parentElement.closest('[data-fs]');
+    let sp;
+    if (host && editor.ed.contains(host) && host.textContent === n.data) sp = host;     // schon ein eigener Abschnitt genau dafür
+    else { sp = document.createElement('span'); n.replaceWith(sp); sp.append(n); }
+    sp.dataset.fs = v;
+    sp.style.fontSize = `calc(var(--tk) * ${v})`;
+    first = first || n;
+    last = n;
+  }
+  if (!first) return null;
+  const r = document.createRange();
+  r.setStart(first, 0);
+  r.setEnd(last, last.data.length);
+  textUiSoon();
+  return r;
+}
+
 // Schriftgröße frei eintippen (Zahl zwischen A− und A+ antippen): 1–200, auch Zwischenwerte (z. B. 21 oder 16,5)
 const TEXT_SIZE_MIN = 1, TEXT_SIZE_MAX = 200;
 function sizePopover(btn) {
@@ -2310,16 +2375,17 @@ function sizePopover(btn) {
   if (!editor) return;
   const pop = document.createElement('div');
   pop.className = 'oz-pop size-pop';
-  pop.innerHTML = '<div class="oz-pop-h">Schriftgröße</div>' +
+  const selR = edSelRange();
+  pop.innerHTML = `<div class="oz-pop-h">Schriftgröße · ${selR ? 'markierter Text' : 'ganzes Textfeld'}</div>` +
     '<div class="ln-step"><button type="button" data-d="-1" aria-label="1 kleiner">−</button>' +
     `<input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Schriftgröße (${TEXT_SIZE_MIN}–${TEXT_SIZE_MAX})">` +
     '<button type="button" data-d="1" aria-label="1 größer">+</button><button type="button" class="btn small primary" data-ok>OK</button></div>' +
-    `<p class="ln-note">Beliebig von ${TEXT_SIZE_MIN} bis ${TEXT_SIZE_MAX} – A− und A+ springen in festen Stufen.</p>`;
+    `<p class="ln-note">Beliebig von ${TEXT_SIZE_MIN} bis ${TEXT_SIZE_MAX} – A− und A+ springen in festen Stufen. ${selR ? 'Nichts markiert: gilt fürs ganze Textfeld.' : 'Text markieren: gilt nur dafür.'}</p>`;
   const inp = pop.querySelector('input');
-  inp.value = fmtDe(editor.t.size, 1);
+  inp.value = fmtDe(selR ? edSizeAt(selR) : editor.t.size, 1);
   // Cursor im Text merken – das Eingabefeld nimmt den Fokus, danach soll es genau dort weitergehen
   const sel0 = getSelection();
-  const keepRange = sel0.rangeCount && editor.ed.contains(sel0.anchorNode) ? sel0.getRangeAt(0).cloneRange() : editor.range && editor.range.cloneRange();
+  let keepRange = selR || (sel0.rangeCount && editor.ed.contains(sel0.anchorNode) ? sel0.getRangeAt(0).cloneRange() : editor.range && editor.range.cloneRange());
   document.body.append(pop);
   const r = btn.getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left + r.width / 2 - pop.offsetWidth / 2)) + 'px';
@@ -2327,8 +2393,11 @@ function sizePopover(btn) {
   const read = () => { const v = parseFloat(String(inp.value).replace(',', '.')); return Number.isFinite(v) ? Math.round(clamp(v, TEXT_SIZE_MIN, TEXT_SIZE_MAX) * 2) / 2 : null; };
   const apply = (v, show) => {
     if (v == null || !editor) return;
-    if (Math.abs(editor.t.size - v) > 0.001) { editor.t.size = v; styleEditor(); }
+    if (selR) { const nr = edWrapSize(keepRange, v); if (nr) keepRange = nr; }     // nur der markierte Text
+    else if (Math.abs(editor.t.size - v) > 0.001) { editor.t.size = v; styleEditor(); }
     updateTextBar();
+    const tb = editor.bar && editor.bar.querySelector('.tb-size');
+    if (tb) tb.textContent = fmtDe(v, 1);
     if (show) inp.value = fmtDe(v, 1);          // beim Tippen nicht dazwischenfunken (z. B. „16,“ → „16,5“)
   };
   let closed = false;
@@ -2350,7 +2419,7 @@ function sizePopover(btn) {
     if (!b) return;
     if (b.dataset.ok !== undefined) return close(true);
     const v = read();
-    apply(clamp(Math.round((v == null ? editor.t.size : v) + Number(b.dataset.d)), TEXT_SIZE_MIN, TEXT_SIZE_MAX), true);
+    apply(clamp(Math.round((v == null ? (selR ? edSizeAt(keepRange) : editor.t.size) : v) + Number(b.dataset.d)), TEXT_SIZE_MIN, TEXT_SIZE_MAX), true);
   });
   inp.addEventListener('input', () => apply(read()));
   inp.addEventListener('keydown', (e) => {
@@ -2427,9 +2496,11 @@ function textBarAction(act, color) {
   if (color) document.execCommand('foreColor', false, color);
   else if (act === 'bold' || act === 'italic' || act === 'underline') document.execCommand(act);
   else if (act === 'smaller' || act === 'bigger') {
-    const up = act === 'bigger';
-    const next = up ? TEXT_STEPS.find((v) => v > t.size + 0.01) : [...TEXT_STEPS].reverse().find((v) => v < t.size - 0.01);
-    if (next != null) t.size = next;
+    const up = act === 'bigger', sr = edSelRange();
+    const cur = sr ? edSizeAt(sr) : t.size;
+    const next = up ? TEXT_STEPS.find((v) => v > cur + 0.01) : [...TEXT_STEPS].reverse().find((v) => v < cur - 0.01);
+    if (next != null && sr) edSelect(edWrapSize(sr, next));    // nur der markierte Text
+    else if (next != null) t.size = next;                      // nichts markiert: das ganze Textfeld
     styleEditor();
   } else if (act === 'h' || act === 'bullet' || act === 'number') {
     const blocks = selectedBlocks();
@@ -2482,7 +2553,9 @@ function updateTextBar() {
   bar.querySelector('[data-act="number"]').classList.toggle('on', !!b0 && b0.dataset.list === 'number');
   const al = (b0 && b0.style.textAlign) || 'left';
   bar.querySelector('[data-act="align"]').innerHTML = { left: '⇤', center: '↔', right: '⇥' }[al] || '⇤';
-  bar.querySelector('.tb-size').textContent = fmtDe(t.size, 1);
+  const sr = edSelRange();
+  bar.querySelector('.tb-size').textContent = fmtDe(sr ? edSizeAt(sr) : t.size, 1);
+  bar.querySelector('.tb-size').classList.toggle('sel', !!sr);
   bar.querySelector('.tb-bg').style.background = t.bg || 'transparent';
   bar.querySelector('[data-act="border"]').classList.toggle('on', !!t.border);
   bar.querySelector('[data-act="spell"]').classList.toggle('on', textSpell);

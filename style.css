@@ -2702,3 +2702,4 @@ body[data-note-tool="eraser"] #toolbar.tb-combo #size-group { display: flex; }
 .size-pop { width: 248px; }
 .size-pop .ln-step input { width: 64px; padding: 6px 8px; border: 1px solid var(--border, #ccc); border-radius: 10px; background: var(--card, #fff); color: var(--text, #111); font: inherit; font-size: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 .size-pop .ln-step [data-ok] { width: auto; padding: 6px 12px; margin-left: auto; }
+.text-bar .tb-size.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
