@@ -2696,3 +2696,9 @@ body[data-note-tool="eraser"] #toolbar.tb-combo #size-group { display: flex; }
 /* Noten: Fächer sortieren */
 .grade-sort { margin: 0 0 12px; }
 #subject-list.sorted .subject-grip { display: none; }
+
+/* Schriftgröße frei eintippen */
+.text-bar .tb-size { cursor: pointer; border-radius: 8px; padding: 4px 6px; min-width: 34px; font-size: 13px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.size-pop { width: 248px; }
+.size-pop .ln-step input { width: 64px; padding: 6px 8px; border: 1px solid var(--border, #ccc); border-radius: 10px; background: var(--card, #fff); color: var(--text, #111); font: inherit; font-size: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.size-pop .ln-step [data-ok] { width: auto; padding: 6px 12px; margin-left: auto; }

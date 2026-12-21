@@ -1989,6 +1989,7 @@ function openEditor(i, k, x, y) {
   ed.addEventListener('blur', () => setTimeout(() => {
     if (!editor || editor.ed !== ed || document.activeElement === ed) return;
     const to = document.activeElement;
+    if (to && to.closest && to.closest('.size-pop')) return;          // Größe wird gerade eingetippt
     const nowhere = !to || to === document.body;
     if (nowhere && performance.now() - editor.openedAt < EDITOR_GRACE) return focusEditor();   // iPad: Fokus kurz nach dem Öffnen verloren
     if (nowhere && performance.now() - barTouch < 800) return edFocus();   // Knopf in der Format-Leiste
@@ -2274,7 +2275,7 @@ function buildTextBar() {
     '<span class="tb-sep"></span>' +
     TEXT_COLORS.map((c) => `<button type="button" class="tb-color" data-color="${c}" style="--c:${c}" aria-label="Farbe"></button>`).join('') +
     '<span class="tb-sep"></span>' +
-    btn('smaller', 'A−', 'Kleiner') + '<span class="tb-size"></span>' + btn('bigger', 'A+', 'Größer') +
+    btn('smaller', 'A−', 'Kleiner') + '<button type="button" class="tb-size" data-act="size" aria-label="Schriftgröße eingeben" title="Schriftgröße eingeben (1–200)"></button>' + btn('bigger', 'A+', 'Größer') +
     '<span class="tb-sep"></span>' +
     btn('h', 'Ü', 'Überschrift') + btn('bullet', '•≡', 'Aufzählung') + btn('number', '1.≡', 'Nummerierung') + btn('align', '', 'Ausrichtung') +
     btn('lines', '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7h10M10 12h10M10 17h10M5 5v14M3 7l2-2 2 2M3 17l2 2 2-2"/></svg>', 'Zeilen: auf den Linien, Abstand') +
@@ -2293,12 +2294,70 @@ function buildTextBar() {
     if (!b || !editor) return;
     if (b.dataset.act === 'oz') return ozPopover(b);
     if (b.dataset.act === 'lines') return linesPopover(b);
+    if (b.dataset.act === 'size') return sizePopover(b);
     textBarAction(b.dataset.act, b.dataset.color);
   });
   editor.bar = bar;
   updateTextBar();
   placeTextBar();
   return bar;
+}
+
+// Schriftgröße frei eintippen (Zahl zwischen A− und A+ antippen): 1–200, auch Zwischenwerte (z. B. 21 oder 16,5)
+const TEXT_SIZE_MIN = 1, TEXT_SIZE_MAX = 200;
+function sizePopover(btn) {
+  document.querySelectorAll('.oz-pop').forEach((x) => x.remove());
+  if (!editor) return;
+  const pop = document.createElement('div');
+  pop.className = 'oz-pop size-pop';
+  pop.innerHTML = '<div class="oz-pop-h">Schriftgröße</div>' +
+    '<div class="ln-step"><button type="button" data-d="-1" aria-label="1 kleiner">−</button>' +
+    `<input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Schriftgröße (${TEXT_SIZE_MIN}–${TEXT_SIZE_MAX})">` +
+    '<button type="button" data-d="1" aria-label="1 größer">+</button><button type="button" class="btn small primary" data-ok>OK</button></div>' +
+    `<p class="ln-note">Beliebig von ${TEXT_SIZE_MIN} bis ${TEXT_SIZE_MAX} – A− und A+ springen in festen Stufen.</p>`;
+  const inp = pop.querySelector('input');
+  inp.value = fmtDe(editor.t.size, 1);
+  // Cursor im Text merken – das Eingabefeld nimmt den Fokus, danach soll es genau dort weitergehen
+  const sel0 = getSelection();
+  const keepRange = sel0.rangeCount && editor.ed.contains(sel0.anchorNode) ? sel0.getRangeAt(0).cloneRange() : editor.range && editor.range.cloneRange();
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left + r.width / 2 - pop.offsetWidth / 2)) + 'px';
+  pop.style.top = (r.bottom + 6) + 'px';
+  const read = () => { const v = parseFloat(String(inp.value).replace(',', '.')); return Number.isFinite(v) ? Math.round(clamp(v, TEXT_SIZE_MIN, TEXT_SIZE_MAX) * 2) / 2 : null; };
+  const apply = (v, show) => {
+    if (v == null || !editor) return;
+    if (Math.abs(editor.t.size - v) > 0.001) { editor.t.size = v; styleEditor(); }
+    updateTextBar();
+    if (show) inp.value = fmtDe(v, 1);          // beim Tippen nicht dazwischenfunken (z. B. „16,“ → „16,5“)
+  };
+  let closed = false;
+  const close = (keep) => {
+    if (closed) return;
+    closed = true;
+    if (keep) apply(read());
+    pop.remove();
+    document.removeEventListener('pointerdown', outside, true);
+    if (!editor) return;
+    edFocus();
+    if (keepRange) { const s = getSelection(); try { s.removeAllRanges(); s.addRange(keepRange); editor.range = keepRange; } catch {} }
+  };
+  const outside = (e) => { if (!pop.contains(e.target)) close(true); };
+  pop.addEventListener('pointerdown', (e) => { barTouch = performance.now(); if (e.target !== inp) e.preventDefault(); });
+  pop.addEventListener('mousedown', (e) => { if (e.target !== inp) e.preventDefault(); });
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.ok !== undefined) return close(true);
+    const v = read();
+    apply(clamp(Math.round((v == null ? editor.t.size : v) + Number(b.dataset.d)), TEXT_SIZE_MIN, TEXT_SIZE_MAX), true);
+  });
+  inp.addEventListener('input', () => apply(read()));
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); close(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(false); }
+  });
+  setTimeout(() => { document.addEventListener('pointerdown', outside, true); inp.focus(); inp.select(); }, 0);
 }
 
 // Zeilen-Menü: Text auf den Linien des Papiers (jede, jede 2. oder 3. Linie) oder freier Zeilenabstand
@@ -2368,9 +2427,9 @@ function textBarAction(act, color) {
   if (color) document.execCommand('foreColor', false, color);
   else if (act === 'bold' || act === 'italic' || act === 'underline') document.execCommand(act);
   else if (act === 'smaller' || act === 'bigger') {
-    const i = TEXT_STEPS.findIndex((v) => v >= t.size - 0.5);
-    const cur = i < 0 ? TEXT_STEPS.length - 1 : i;
-    t.size = TEXT_STEPS[clamp(cur + (act === 'bigger' ? 1 : -1), 0, TEXT_STEPS.length - 1)];
+    const up = act === 'bigger';
+    const next = up ? TEXT_STEPS.find((v) => v > t.size + 0.01) : [...TEXT_STEPS].reverse().find((v) => v < t.size - 0.01);
+    if (next != null) t.size = next;
     styleEditor();
   } else if (act === 'h' || act === 'bullet' || act === 'number') {
     const blocks = selectedBlocks();
@@ -2423,7 +2482,7 @@ function updateTextBar() {
   bar.querySelector('[data-act="number"]').classList.toggle('on', !!b0 && b0.dataset.list === 'number');
   const al = (b0 && b0.style.textAlign) || 'left';
   bar.querySelector('[data-act="align"]').innerHTML = { left: '⇤', center: '↔', right: '⇥' }[al] || '⇤';
-  bar.querySelector('.tb-size').textContent = Math.round(t.size);
+  bar.querySelector('.tb-size').textContent = fmtDe(t.size, 1);
   bar.querySelector('.tb-bg').style.background = t.bg || 'transparent';
   bar.querySelector('[data-act="border"]').classList.toggle('on', !!t.border);
   bar.querySelector('[data-act="spell"]').classList.toggle('on', textSpell);

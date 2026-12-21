@@ -5,6 +5,13 @@
 
 const CHANGELOG = [
   {
+    v: '11.42.2-beta', date: '2026-12-21', title: 'Schriftgröße frei eintippen',
+    fix: [
+      'Textfeld: Die Zahl zwischen A− und A+ antippen – dann lässt sich jede Schriftgröße von 1 bis 200 eintippen, auch Zwischenwerte wie 21 oder 16,5 (mit − und + in 1er-Schritten). A− und A+ springen weiter in den festen Stufen.',
+      'A−/A+ überspringen von einer eigenen Größe aus keine Stufe mehr (von 20 geht A+ auf 24, nicht auf 30).',
+    ],
+  },
+  {
     v: '11.42.1-beta', date: '2026-12-21', title: 'Notizen mit Seitenleiste',
     fix: [
       '„Meine Notizen“ sieht jetzt aus wie die anderen Bereiche: Die Orbit-Seitenleiste bleibt links (auf dem Handy die Leiste unten) – statt Vollbild mit „‹ Orbit“. Über die Seitenleiste kommst du direkt zu Stundenplan, Noten usw.',
